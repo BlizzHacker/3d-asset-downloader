@@ -19,50 +19,46 @@ Developer Tools
 ## Detailed description
 
 Downloading 3D models from web-based AI generators and model galleries one file
-at a time through repeated save dialogs slows down every 3D pipeline.
+at a time through repeated save dialogs slows down every 3D workflow.
 
 3D Asset Downloader is an independent, local-first Chrome extension that helps
-you detect, organize, and bulk-download 3D assets directly to your computer —
-compatible with TripoSR, Tripo3D, Meshy, Hyper3D Rodin, Luma, Sketchfab,
-Hugging Face 3D Spaces, and other 3D web platforms.
+you detect, organize, and bulk-download 3D assets directly to your computer. It
+works across TripoSR, Meshy, and other web-based 3D model platforms.
 
 TWO WAYS TO DOWNLOAD
 
-1. UNIVERSAL PAGE SCANNER (ANY 3D SITE)
-• Works on TripoSR, Tripo3D, Hyper3D Rodin, Luma, Sketchfab, Meshy, Hugging Face
-  Spaces, Poly Pizza, and standard WebGL / model-viewer pages
-• Scans the active tab on demand for GLB, GLTF, FBX, OBJ, USDZ, STL, and PLY
-  assets
-• Select all or pick specific models and download them in one batch to your
-  Downloads folder
+1. Universal Page Scanner
+• Scans the active tab on demand to find downloadable 3D model files (such as
+  GLB, FBX, and OBJ) on any compatible 3D web page.
+• Lets you select specific models or download everything on the page in a single
+  batch.
 
-2. LIBRARY ARCHIVER (BULK CONNECTOR)
-• Archives full libraries, creators you follow, and your own published models on
-  supported 3D studio platforms
-• Pulls rigged animation clips as separate GLB files
-• Supports GLB, FBX, and OBJ in any combination
-• Resumes cleanly: re-running skips files already downloaded
+2. Library Archiver
+• Archives creator libraries, accounts you follow, and your own published models
+  on supported 3D studios.
+• Downloads rigged animation clips as separate GLB files alongside static meshes.
+• Resumes cleanly on repeat runs by skipping files already downloaded.
 
-LOCAL-FIRST & PRIVATE
+LOCAL-FIRST AND PRIVATE
 
-• Zero setup required: defaults to Chrome's own Downloads folder
-  (Downloads/3DAssetDownloader/<source>/<format>/)
-• Optional open-source local bridge (Node.js) if you want to archive directly to
-  an external drive or NAS
-• No cloud server, no account, no analytics, and no telemetry — files transfer
-  directly from the source platform to your device
+• Zero setup required: saves directly to your browser's Downloads folder,
+  organized by source and format.
+• Optional open-source local bridge (Node.js) for archiving directly to an
+  external drive or network share.
+• No cloud server, no account, and no telemetry. Files transfer directly from
+  the source website to your device.
 
-IMPORTANT & DISCLAIMER
+IMPORTANT
 
-This tool does not grant you rights to any 3D model. Respect creators' rights,
-check each model's license, and follow each platform's Terms of Service. Use
-this tool only with accounts and assets you legitimately have access to.
+This tool does not grant you rights to any 3D model. Always respect creators'
+rights, check each model's license, and follow each website's Terms of Service.
+Use this extension only with accounts and assets you legitimately have access
+to.
 
 Open source (MIT): https://github.com/BlizzHacker/3d-asset-downloader
-
 3D Asset Downloader is an independent tool and is not affiliated with, endorsed
-by, or sponsored by Tripo, Meshy, Hyper3D, Luma, Sketchfab, Hugging Face, or
-any other 3D platform. All trademarks belong to their respective owners.
+by, or sponsored by any third-party 3D platform. All trademarks belong to their
+respective owners.
 
 ---
 
