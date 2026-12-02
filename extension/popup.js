@@ -1,3 +1,5 @@
+import { scanPageFor3DAssets, detectPlatformName } from './lib/scanner.js';
+
 const $ = (id) => document.getElementById(id);
 
 const PHASE_LABEL = {
@@ -20,7 +22,7 @@ const ACTIVE_PHASES = new Set([
 
 const SETTING_KEYS = {
   destination: 'browser',
-  downloadFolder: 'MeshyAssetVault',
+  downloadFolder: '3DAssetDownloader',
   includeFollowing: true,
   includeSubscribed: true,
   includeSelf: false,
@@ -28,8 +30,12 @@ const SETTING_KEYS = {
   includeStaticForAnimated: false,
   usernames: '',
   formats: ['glb'],
-  bridgeUrl: 'http://localhost:19950'
+  bridgeUrl: 'http://localhost:19950',
+  activeTabMode: 'scanner'
 };
+
+let scannedAssets = [];
+let scannedHost = 'web';
 
 function selectedFormats() {
   return [...document.querySelectorAll('.chip input:checked')].map((el) => el.value);
@@ -40,10 +46,21 @@ function setBanner(el, textEl, tone, message) {
   textEl.textContent = message;
 }
 
+function switchTab(mode) {
+  const isScanner = mode === 'scanner';
+  $('tabScanner').classList.toggle('mode-tab--active', isScanner);
+  $('tabScanner').setAttribute('aria-selected', String(isScanner));
+  $('tabLibrary').classList.toggle('mode-tab--active', !isScanner);
+  $('tabLibrary').setAttribute('aria-selected', String(!isScanner));
+  $('viewScanner').hidden = !isScanner;
+  $('viewLibrary').hidden = isScanner;
+  chrome.storage.local.set({ activeTabMode: mode }).catch(() => {});
+}
+
 function renderToken(token) {
   if (!token?.present) {
     return setBanner($('tokenStatus'), $('tokenText'), 'pending',
-      'Meshy session not captured — make sure a signed-in Meshy tab is open, then reconnect.');
+      'Studio session not captured — sign in to a supported 3D studio tab, then reconnect.');
   }
   if (token.expired) {
     return setBanner($('tokenStatus'), $('tokenText'), 'pending',
@@ -53,7 +70,7 @@ function renderToken(token) {
   const label = token.secondsLeft == null
     ? 'expiry unknown'
     : mins >= 1 ? mins + 'm' : token.secondsLeft + 's';
-  setBanner($('tokenStatus'), $('tokenText'), 'ok', `Meshy session captured (${label} left)`);
+  setBanner($('tokenStatus'), $('tokenText'), 'ok', `Studio session captured (${label} left)`);
 }
 
 function renderState(state) {
@@ -88,6 +105,90 @@ function renderState(state) {
   $('stop').disabled = !active;
 }
 
+function renderScannedAssets(result) {
+  const list = $('assetList');
+  scannedAssets = result?.assets ?? [];
+  scannedHost = result?.host || 'web';
+  const platform = detectPlatformName(scannedHost);
+
+  if (scannedAssets.length === 0) {
+    list.hidden = true;
+    list.innerHTML = '';
+    $('downloadScanned').disabled = true;
+    $('scanStatus').textContent =
+      `No direct 3D files found on ${platform}. Open a model preview or trigger a model load, then scan again.`;
+    return;
+  }
+
+  $('scanStatus').textContent =
+    `Found ${scannedAssets.length} 3D asset${scannedAssets.length === 1 ? '' : 's'} on ${platform}.`;
+  list.hidden = false;
+  list.innerHTML = '';
+
+  scannedAssets.forEach((asset, idx) => {
+    const row = document.createElement('div');
+    row.className = 'asset-row';
+
+    const label = document.createElement('label');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = true;
+    cb.dataset.index = String(idx);
+    cb.addEventListener('change', syncDownloadSelectedState);
+
+    const name = document.createElement('span');
+    name.className = 'asset-name';
+    name.textContent = asset.name;
+    name.title = asset.url;
+
+    const badge = document.createElement('span');
+    badge.className = 'asset-badge';
+    badge.textContent = asset.format;
+
+    label.append(cb, name);
+    row.append(label, badge);
+    list.append(row);
+  });
+
+  syncDownloadSelectedState();
+}
+
+function selectedScannedAssets() {
+  const checked = [...$('assetList').querySelectorAll('input[type="checkbox"]:checked')];
+  return checked
+    .map((el) => scannedAssets[Number(el.dataset.index)])
+    .filter(Boolean);
+}
+
+function syncDownloadSelectedState() {
+  const count = selectedScannedAssets().length;
+  $('downloadScanned').disabled = count === 0;
+  $('downloadScanned').textContent = count > 0
+    ? `Download selected (${count})`
+    : 'Download selected';
+}
+
+async function runPageScan() {
+  $('scanStatus').textContent = 'Scanning active tab…';
+  $('downloadScanned').disabled = true;
+
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id || !tab.url || !/^https?:\/\//i.test(tab.url)) {
+      $('scanStatus').textContent = 'Open a standard http:// or https:// 3D platform tab to scan.';
+      return;
+    }
+
+    const [{ result }] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: scanPageFor3DAssets
+    });
+    renderScannedAssets(result);
+  } catch (err) {
+    $('scanStatus').textContent = `Could not scan this page: ${err.message}`;
+  }
+}
+
 async function refresh() {
   const reply = await chrome.runtime.sendMessage({ type: 'GET_STATE' }).catch(() => null);
   if (!reply) return;
@@ -102,7 +203,6 @@ async function checkDestination() {
     bridgeUrl: SETTING_KEYS.bridgeUrl
   });
 
-  // Browser downloads need nothing running, so there is nothing to fail.
   if (destination !== 'bridge') {
     return setBanner($('bridgeStatus'), $('bridgeText'), 'ok',
       `Saving to Downloads / ${downloadFolder}`);
@@ -135,7 +235,7 @@ async function restoreSettings() {
   return stored;
 }
 
-function currentOptions(stored) {
+function currentOptions() {
   return {
     includeFollowing: $('includeFollowing').checked,
     includeSubscribed: $('includeSubscribed').checked,
@@ -150,10 +250,41 @@ function currentOptions(stored) {
 document.addEventListener('DOMContentLoaded', async () => {
   const stored = await restoreSettings();
 
+  // Default to Page Scanner on general 3D sites (TripoSR, Tripo3D, Rodin, Sketchfab, etc.)
+  // or keep the user's preferred mode.
+  switchTab(stored.activeTabMode === 'library' ? 'library' : 'scanner');
+
+  $('tabScanner').addEventListener('click', () => switchTab('scanner'));
+  $('tabLibrary').addEventListener('click', () => switchTab('library'));
   $('openOptions').addEventListener('click', () => chrome.runtime.openOptionsPage());
 
+  $('scanPage').addEventListener('click', runPageScan);
+
+  $('downloadScanned').addEventListener('click', async () => {
+    const assets = selectedScannedAssets();
+    if (assets.length === 0) return;
+
+    $('downloadScanned').disabled = true;
+    $('scanStatus').textContent = `Downloading ${assets.length} asset${assets.length === 1 ? '' : 's'}…`;
+
+    const reply = await chrome.runtime
+      .sendMessage({ type: 'DOWNLOAD_PAGE_ASSETS', assets, host: scannedHost })
+      .catch((err) => ({ ok: false, error: err.message }));
+
+    if (reply?.ok) {
+      const { delivered = 0, skipped = 0, failed = 0 } = reply.result ?? {};
+      $('scanStatus').textContent =
+        `Done: ${delivered} saved` +
+        (skipped ? `, ${skipped} skipped` : '') +
+        (failed ? `, ${failed} failed` : '') + '.';
+    } else {
+      $('scanStatus').textContent = reply?.error ?? 'Download failed.';
+    }
+    syncDownloadSelectedState();
+  });
+
   $('primeSession').addEventListener('click', async () => {
-    setBanner($('tokenStatus'), $('tokenText'), 'pending', 'Reconnecting to Meshy…');
+    setBanner($('tokenStatus'), $('tokenText'), 'pending', 'Reconnecting to studio session…');
     await chrome.runtime.sendMessage({ type: 'PRIME_TOKEN' }).catch(() => null);
     refresh();
   });
@@ -195,7 +326,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   $('start').addEventListener('click', async () => {
-    const options = currentOptions(stored);
+    const options = currentOptions();
     if (options.formats.length === 0 && !options.includeAnimations) {
       $('sourceLine').textContent = 'Pick at least one format.';
       return;

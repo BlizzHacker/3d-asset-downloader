@@ -24,14 +24,14 @@
     .hint.ok { color: var(--ok); }
     .hint.err { color: var(--err); }
   </style>
-  <title>Meshy Asset Vault — Settings</title>
+  <title>3D Asset Downloader — Settings</title>
 </head>
 <body>
   <header class="app-header">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"></span>
       <div>
-        <h1>Meshy Asset Vault</h1>
+        <h1>3D Asset Downloader</h1>
         <p class="tagline">Settings</p>
       </div>
     </div>
@@ -47,11 +47,11 @@
     <div class="sub" id="browserOptions">
       <label class="field">
         <span class="field-label">Folder inside your Downloads directory</span>
-        <input type="text" id="downloadFolder" placeholder="MeshyAssetVault" />
+        <input type="text" id="downloadFolder" placeholder="3DAssetDownloader" />
       </label>
       <p class="hint">
         Files are saved to your browser's download location, organised as
-        <code>&lt;folder&gt;/&lt;creator&gt;/&lt;format&gt;/</code>. To put them on another
+        <code>&lt;folder&gt;/&lt;source&gt;/&lt;format&gt;/</code>. To put them on another
         drive, change your browser's download location in its settings — or use the
         local bridge below.
       </p>
@@ -68,7 +68,7 @@
       </label>
       <label class="field">
         <span class="field-label">Storage folder on the bridge machine</span>
-        <input type="text" id="storageDir" placeholder="e.g. D:\Meshy or /mnt/archive" />
+        <input type="text" id="storageDir" placeholder="e.g. D:\3DAssets or /mnt/archive" />
       </label>
       <div class="btn-row">
         <button id="applyStorage" class="button button--ghost">Apply folder to bridge</button>
@@ -93,8 +93,8 @@
       </label>
     </div>
     <p class="hint">
-      Higher values finish sooner but put more load on Meshy. Please stay considerate —
-      6 and 4 are sensible defaults.
+      Higher values finish sooner but put more load on the source platform. Please stay
+      considerate — 6 and 4 are sensible defaults.
     </p>
   </section>
 
@@ -104,9 +104,10 @@
   </footer>
 
   <p class="footer-note">
-    This extension downloads models on your behalf using your own signed-in session.
-    Respect each model's license and the rights of its creator, and follow Meshy's
-    Terms of Service. See the bundled privacy policy for exactly what is stored.
+    3D Asset Downloader is an independent tool compatible with TripoSR, Tripo3D, Meshy,
+    Rodin, Luma, Sketchfab, and other 3D web platforms. It downloads models on your behalf
+    using your own browser session. Respect each model's license, creators' rights, and each
+    platform's Terms of Service. Not affiliated with, endorsed by, or sponsored by any 3D platform.
   </p>
 
   <script src="options.js"></script>

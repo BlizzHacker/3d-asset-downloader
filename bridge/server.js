@@ -1,9 +1,9 @@
 /**
- * Meshy Asset Vault — local bridge.
+ * 3D Asset Downloader — local bridge.
  *
- * The browser extension resolves signed, time-limited download URLs and posts
- * them here. This process does the actual fetching and writes files to storage
- * you control. Nothing is uploaded anywhere; there is no cloud component.
+ * The browser extension resolves download URLs across supported 3D platforms
+ * and posts them here. This process does the actual fetching and writes files
+ * to storage you control. Nothing is uploaded anywhere; there is no cloud component.
  *
  * Storage modes
  *   local  (default) — write into STORAGE_DIR on this machine
@@ -45,7 +45,7 @@ const REMOTE_WORKER = process.env.REMOTE_WORKER ?? '~/vault_fetch.py';
 const SSH_KEY = process.env.SSH_KEY ?? '';
 
 const GLTF_MAGIC = Buffer.from('glTF');
-const USER_AGENT = 'MeshyAssetVault/2.0 (+https://github.com/)';
+const USER_AGENT = '3DAssetDownloader/3.0 (+https://github.com/BlizzHacker/3d-asset-downloader)';
 
 const app = express();
 // Chrome's Private Network Access check: a secure context (the extension's
@@ -418,6 +418,6 @@ app.get('/api/status', (req, res) => {
 
 app.listen(PORT, '127.0.0.1', async () => {
   await fsp.mkdir(activeStorageDir, { recursive: true }).catch(() => {});
-  console.log(`Meshy Asset Vault bridge  ·  http://localhost:${PORT}`);
+  console.log(`3D Asset Downloader bridge  ·  http://localhost:${PORT}`);
   console.log(`Storage (${MODE}): ${isRemote() ? `${REMOTE_HOST}:${REMOTE_DIR}` : activeStorageDir}`);
 });

@@ -1,16 +1,15 @@
 /**
- * Session token hint for the service worker.
+ * Session token hint for the service worker on supported studio sites.
  *
- * Meshy currently keeps its Supabase session in a chunkable auth-token value.
- * Read only that key from page storage/cookies, then retry briefly because the
- * web app can hydrate its session after document_idle. The bearer remains in
- * memory in the extension worker and is never written to extension storage.
+ * Reads the active auth token from page storage/cookies when available, then
+ * retries briefly while the web app hydrates. Held in service-worker memory
+ * only and never written to extension storage.
  */
 (() => {
   'use strict';
 
   try {
-    document.documentElement.dataset.meshyAssetVault =
+    document.documentElement.dataset.assetDownloader3d =
       chrome.runtime.getManifest().version;
   } catch {
     /* not fatal */

@@ -1,16 +1,16 @@
-# Chrome Web Store listing
+# Chrome Web Store Listing — 3D Asset Downloader
 
-Copy for the developer dashboard, plus the answers required by the privacy tab.
+Copy for the Chrome Web Store Developer Dashboard (new non-infringing package).
 
 ---
 
 ## Name
 
-Meshy Asset Vault
+3D Asset Downloader
 
 ## Short description (132 char max)
 
-Bulk-archive your Meshy 3D models — whole libraries, creators you follow, and rigged animations — to storage you control.
+Bulk-download 3D models (GLB, FBX, OBJ, USDZ, STL) from TripoSR, Tripo3D, Meshy, and other 3D web platforms to local storage.
 
 ## Category
 
@@ -18,47 +18,51 @@ Developer Tools
 
 ## Detailed description
 
-Meshy's web UI downloads one model at a time, through a save dialog, in one
-format. If your library runs to hundreds or thousands of models, that isn't a
-workflow.
+Downloading 3D models from web-based AI generators and model galleries one file
+at a time through repeated save dialogs slows down every 3D pipeline.
 
-Meshy Asset Vault turns archiving into a single action. Pick your sources, pick
-your formats, and walk away.
+3D Asset Downloader is an independent, local-first Chrome extension that helps
+you detect, organize, and bulk-download 3D assets directly to your computer —
+compatible with TripoSR, Tripo3D, Meshy, Hyper3D Rodin, Luma, Sketchfab,
+Hugging Face 3D Spaces, and other 3D web platforms.
 
-WHAT IT DOES
+TWO WAYS TO DOWNLOAD
 
-• Archives every published model for a creator, not just the first page
-• Archives everyone you follow or subscribe to in one run
-• Pulls rigged animation clips — each action and its armature as separate GLB files
-• Exports GLB, FBX and OBJ in any combination
-• Resumes cleanly: re-running skips files already downloaded and verified
-• Records each model's license alongside the file, so attribution is easy to honour
+1. UNIVERSAL PAGE SCANNER (ANY 3D SITE)
+• Works on TripoSR, Tripo3D, Hyper3D Rodin, Luma, Sketchfab, Meshy, Hugging Face
+  Spaces, Poly Pizza, and standard WebGL / model-viewer pages
+• Scans the active tab on demand for GLB, GLTF, FBX, OBJ, USDZ, STL, and PLY
+  assets
+• Select all or pick specific models and download them in one batch to your
+  Downloads folder
 
-HOW IT WORKS
+2. LIBRARY ARCHIVER (BULK CONNECTOR)
+• Archives full libraries, creators you follow, and your own published models on
+  supported 3D studio platforms
+• Pulls rigged animation clips as separate GLB files
+• Supports GLB, FBX, and OBJ in any combination
+• Resumes cleanly: re-running skips files already downloaded
 
-The extension uses the Meshy session you are already signed into. There are no
-API keys to create and nothing to copy out of DevTools. It asks Meshy to sign a
-download link for each model, then hands those links to a small bridge server you
-run on your own machine, which fetches the files to a folder you choose.
+LOCAL-FIRST & PRIVATE
 
-Because the bridge runs locally, your models never pass through anyone else's
-server. There is no cloud component, no account, and no telemetry.
+• Zero setup required: defaults to Chrome's own Downloads folder
+  (Downloads/3DAssetDownloader/<source>/<format>/)
+• Optional open-source local bridge (Node.js) if you want to archive directly to
+  an external drive or NAS
+• No cloud server, no account, no analytics, and no telemetry — files transfer
+  directly from the source platform to your device
 
-SETUP
+IMPORTANT & DISCLAIMER
 
-The bridge is a short Node.js script included in the open-source repository.
-Install it with `npm install`, start it with `npm start`, and load the extension.
-Full instructions are in the README.
+This tool does not grant you rights to any 3D model. Respect creators' rights,
+check each model's license, and follow each platform's Terms of Service. Use
+this tool only with accounts and assets you legitimately have access to.
 
-IMPORTANT
+Open source (MIT): https://github.com/BlizzHacker/3d-asset-downloader
 
-This tool does not grant you rights to any model. Every model on Meshy carries a
-license set by its creator; the extension records that license next to each file
-so you can check it. Respect creators' rights and Meshy's Terms of Service, and
-use it only with accounts you legitimately have access to.
-
-Open source (MIT): https://github.com/BlizzHacker/meshy-asset-vault
-Not affiliated with, endorsed by, or sponsored by Meshy.
+3D Asset Downloader is an independent tool and is not affiliated with, endorsed
+by, or sponsored by Tripo, Meshy, Hyper3D, Luma, Sketchfab, Hugging Face, or
+any other 3D platform. All trademarks belong to their respective owners.
 
 ---
 
@@ -66,38 +70,41 @@ Not affiliated with, endorsed by, or sponsored by Meshy.
 
 **Single purpose**
 
-Archive a user's own accessible Meshy 3D models, and those of creators they
-follow, to local storage they control.
+Detect and bulk-download user-selected 3D model files (GLB, GLTF, FBX, OBJ,
+USDZ, STL, PLY) from 3D web platforms to local storage controlled by the user.
 
 **Permission justifications**
 
 | Permission | Justification |
 | --- | --- |
-| `webRequest` | Reads the Authorization header from requests the Meshy web app already sends to its own API, so the user does not have to extract a session token manually. Requests are observed only — never modified, redirected, or blocked. |
-| `downloads` | Saves the selected 3D model files to the user's Downloads folder. This is the default destination and requires no additional software. Only URLs the user explicitly chose to archive are downloaded. |
-| `storage` | Persists user preferences (chosen formats, sources, destination) and a record of which files were already downloaded, so repeat runs skip them. |
-| `tabs` | Locates an open meshy.ai tab, or opens one, so the web app can refresh its own session during a long run. |
-| `alarms` | Schedules periodic session refresh so multi-hour archives do not stall. |
-| Host: `*.meshy.ai` | Required to list the user's models and follows, and to download model files. |
-| Host: `localhost` | Sends download links to the bridge server the user runs on their own machine. |
+| `activeTab` | Grants temporary access to the active tab only when the user clicks "Scan active tab" in Page Scanner mode, avoiding broad host permissions. |
+| `scripting` | Injects the on-demand 3D asset scanner into the active tab when the user clicks "Scan active tab" to find GLB/GLTF/FBX/OBJ/USDZ/STL/PLY URLs. |
+| `downloads` | Saves user-selected 3D model files to the user's Downloads folder. Only URLs explicitly chosen by the user are downloaded. |
+| `storage` | Stores user preferences (destination, folder name, formats) and a local skip-list so repeat runs skip already-downloaded files. |
+| `tabs` | Identifies the active tab for Page Scanner and locates/refreshes a signed-in studio tab during long Library Archiver runs. |
+| `alarms` | Schedules periodic session refresh during long Library Archiver runs so multi-hour archives do not stall. |
+| `webRequest` | Read-only observation of the Authorization header on supported studio API requests in Library Archiver mode so users do not have to copy tokens manually. Requests are never modified, redirected, or blocked. |
+| Host: `*.meshy.ai` | Required for the optional Library Archiver bulk connector when archiving a user's accessible models and follows. |
+| Host: `localhost` / `127.0.0.1` | Communicates with the optional local bridge server the user runs on their own machine for custom folders or NAS storage. |
 
-**Remote code:** No. All logic ships in the package; nothing is fetched or eval'd
-at runtime.
+**Remote code:** No. All logic ships in the extension package; no remote code is
+fetched or evaluated at runtime.
 
 **Data usage disclosures**
 
 - Personally identifiable information: **not collected**
-- Authentication information: **not collected** — the session token is read from
-  the user's own browser, kept in service-worker memory, and never transmitted to
-  the developer or any third party
+- Authentication information: **not collected** — session tokens (when used in
+  Library Archiver mode) stay in service-worker memory only and are never sent
+  to the developer or any third party
 - Location, health, financial, personal communications, web history, user
   activity: **not collected**
-- Website content: **not collected** — the extension reads no page content
+- Website content: **not collected** — Page Scanner runs locally on demand and
+  only displays detected 3D model URLs in the popup for the user to download
 - Data is not sold, not transferred to third parties, and not used for anything
   beyond the single purpose above
 
 Privacy policy URL:
-https://github.com/BlizzHacker/meshy-asset-vault/blob/main/docs/PRIVACY.md
+https://github.com/BlizzHacker/3d-asset-downloader/blob/main/docs/PRIVACY.md
 
 ---
 
@@ -105,21 +112,24 @@ https://github.com/BlizzHacker/meshy-asset-vault/blob/main/docs/PRIVACY.md
 
 - [x] Icon 128×128 — `extension/icons/icon128.png`
 - [x] Small promo tile 440×280 — `docs/promo-440x280.png`
-- [ ] Screenshots 1280×800 or 640×400 (at least one, up to five)
-- [ ] Marquee promo tile 1400×560 (optional)
+- [x] Screenshot 1 (1280×800) — `docs/screenshots/screenshot-scanner.png`
+- [x] Screenshot 2 (1280×800) — `docs/screenshots/screenshot-popup.png`
+- [x] Screenshot 3 (1280×800) — `docs/screenshots/screenshot-options.png`
 
 ## Review notes
 
-Reviewers need a signed-in Meshy account to exercise the download path. No other
-software is required — the default destination is the browser's own download
-manager. Suggested note for the "testing instructions" field:
+Suggested note for the "testing instructions" field:
 
-> Requires a signed-in meshy.ai account (free). Sign in at meshy.ai, open the
-> extension, enter any public creator handle under "Additional usernames" (for
-> example: PICKTURA), and click "Start archive". Files download to
-> Downloads/MeshyAssetVault/<creator>/glb/.
+> Two modes can be tested with zero extra software:
+> 1. Page Scanner (no account needed): Open any web page displaying a 3D model
+>    (for example, a public TripoSR Hugging Face Space, modelviewer.dev, or any
+>    page loading a .glb/.obj file), click the extension icon, click "Scan
+>    active tab", and click "Download selected". Files save to
+>    Downloads/3DAssetDownloader/<hostname>/<format>/.
+> 2. Library Archiver: Sign in to a supported 3D studio account, switch to the
+>    "Library Archiver" tab, choose sources/formats, and click "Start archive".
 >
-> The optional "Local bridge" destination is for users archiving to an external
-> drive or NAS; it is a Node.js server from the open-source repository and is not
-> needed to review the extension. Source:
-> https://github.com/BlizzHacker/meshy-asset-vault
+> The optional "Local bridge" destination is a local Node.js server from the
+> open-source repository for archiving to external drives or NAS and is not
+> needed to review the extension.
+> Source: https://github.com/BlizzHacker/3d-asset-downloader

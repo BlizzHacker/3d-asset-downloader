@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Meshy Asset Vault — remote fetch worker.
+3D Asset Downloader — remote fetch worker.
 
 Runs on the machine that owns the storage (NAS, server, homelab box). Reads the
 newline-delimited records the bridge ships over SSH and downloads each signed URL
@@ -31,7 +31,7 @@ from pathlib import Path
 
 GLTF_MAGIC = b"glTF"
 ZIP_MAGIC = b"PK\x03\x04"
-USER_AGENT = "MeshyAssetVault/2.0 (remote fetch worker)"
+USER_AGENT = "3DAssetDownloader/3.0 (remote fetch worker)"
 MIN_BYTES = 256
 
 
@@ -174,7 +174,7 @@ def load_records(root: Path, author: str | None) -> list[dict]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Download Meshy Asset Vault records.")
+    parser = argparse.ArgumentParser(description="Download 3D Asset Downloader records.")
     parser.add_argument("root", help="vault root directory")
     parser.add_argument("author", nargs="?", default=None, help="limit to one creator")
     parser.add_argument("--workers", type=int, default=4)

@@ -1,14 +1,13 @@
 /**
- * Meshy Asset Vault — background orchestrator.
+ * 3D Asset Downloader — background orchestrator.
  *
- * Pipeline per creator:
- *   1. enumerate published showcases        (public API)
- *   2. sign a download URL per model/format (session token)
- *   3. collect animation clips              (public API)
- *   4. hand the signed URLs to the local bridge, which fetches the bytes
- *
- * Signed URLs stay valid long after the token that minted them expires, so a
- * token rotation mid-run costs nothing: we wait for the next one and continue.
+ * Supports two workflows:
+ *   1. Universal Page Scanner: downloads detected 3D assets (GLB, GLTF, FBX,
+ *      OBJ, USDZ, STL, PLY) from any active 3D web page (TripoSR, Tripo3D,
+ *      Rodin, Luma, Sketchfab, Meshy, etc.).
+ *   2. Library Archiver: enumerates published catalogues, signs download URLs,
+ *      collects rigged animation clips, and delivers to browser Downloads or
+ *      the optional local bridge.
  */
 
 import {
@@ -29,7 +28,7 @@ const DEFAULTS = {
   // 'browser' needs no install and works on any Chrome device.
   // 'bridge' unlocks arbitrary destinations (external drives, NAS) via a local server.
   destination: 'browser',
-  downloadFolder: 'MeshyAssetVault',
+  downloadFolder: '3DAssetDownloader',
   bridgeUrl: 'http://localhost:19950',
   formats: ['glb'],
   includeAnimations: true,
@@ -39,8 +38,8 @@ const DEFAULTS = {
   batchSize: 100
 };
 
-const ALARM_KEEP_TOKEN_FRESH = 'meshy-vault-token-refresh';
-const ALARM_POLL_COMMAND = 'meshy-vault-command-poll';
+const ALARM_KEEP_TOKEN_FRESH = 'asset-downloader-token-refresh';
+const ALARM_POLL_COMMAND = 'asset-downloader-command-poll';
 
 let job = null;      // active run, if any
 let aborter = null;  // AbortController for the active run
@@ -393,7 +392,7 @@ async function run(options) {
     }
 
     const token = await tokenStore.waitForToken(90_000);
-    if (!token) throw new Error('No Meshy session found. Sign in at meshy.ai and retry.');
+    if (!token) throw new Error('No studio session found. Sign in to a supported 3D studio tab and retry.');
 
     patch({ phase: 'listing-creators' });
     const sources = await buildSources(options, token, signal);
@@ -519,14 +518,15 @@ async function pollCommand() {
   }
 }
 
+// Relay freshly captured tokens only to the user's own local bridge when running.
+function pushTokenToBridge(token) {
+  bridge('/api/token', { method: 'POST', body: { token } }).catch(() => {});
+}
+
 // Alarms can only fire every ~30-60s, and a dormant worker makes that the floor.
-// The worker also wakes for Meshy's own request headers, so piggyback on that:
-// whenever a token is seen, opportunistically check for queued work.
+// Whenever a token is seen, opportunistically check for queued work.
 let lastOpportunisticPoll = 0;
 tokenStore.onChange(() => {
-  // Relay the freshly captured token to the bridge. This used to run only from
-  // the localStorage fallback, which never fires against a cookie session, so
-  // the host copy went stale and server-side tooling could not authenticate.
   const token = tokenStore.getToken();
   if (token) pushTokenToBridge(token);
 
@@ -573,10 +573,48 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         await tokenStore.primeToken({ allowOpen: true }).catch(() => {});
         return sendResponse({ ok: true, token: tokenStore.status() });
 
+      case 'DOWNLOAD_PAGE_ASSETS': {
+        try {
+          const assets = Array.isArray(message.assets) ? message.assets : [];
+          if (assets.length === 0) {
+            return sendResponse({ ok: false, error: 'No assets selected.' });
+          }
+          const config = await settings();
+          const sink = createSink(config.destination);
+          const host = String(message.host || 'web').replace(/^www\./, '');
+          const records = assets.map((asset, idx) => ({
+            id: asset.id || `asset_${idx + 1}`,
+            name: asset.name || `model_${idx + 1}`,
+            format: asset.format || 'glb',
+            kind: 'model',
+            url: asset.url,
+            license: 'see-source',
+            author: host,
+            authorUid: host
+          }));
+          const result = await sink.deliver(records, {
+            author: host,
+            authorUid: host,
+            bridgeUrl: config.bridgeUrl,
+            rootFolder: config.downloadFolder
+          });
+          if (sink.needsBridge) {
+            await bridge('/api/start-download', {
+              method: 'POST',
+              body: { author: host, workers: config.bridgeWorkers },
+              bridgeUrl: config.bridgeUrl
+            }).catch(() => {});
+          }
+          return sendResponse({ ok: true, result });
+        } catch (err) {
+          return sendResponse({ ok: false, error: err.message });
+        }
+      }
+
       case 'LIST_CREATORS': {
         try {
           const token = await tokenStore.waitForToken(60_000);
-          if (!token) throw new Error('No Meshy session found.');
+          if (!token) throw new Error('No studio session found.');
           const me = await getMe(token);
           const [following, subscribed] = await Promise.all([
             listFollowing(me.id, token),

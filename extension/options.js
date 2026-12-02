@@ -1,6 +1,6 @@
 const DEFAULTS = {
   destination: 'browser',
-  downloadFolder: 'MeshyAssetVault',
+  downloadFolder: '3DAssetDownloader',
   bridgeUrl: 'http://localhost:19950',
   storageDir: '',
   resolveConcurrency: 6,

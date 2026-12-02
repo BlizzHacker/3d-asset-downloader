@@ -1,79 +1,75 @@
-# Privacy Policy — Meshy Asset Vault
+# Privacy Policy — 3D Asset Downloader
 
-_Last updated: 19 July 2026_
+_Last updated: 2 December 2026_
 
-Meshy Asset Vault is a local tool. It has no backend, no analytics, and no
-account system. The developer cannot see anything you do with it.
+3D Asset Downloader is a local-only browser extension. It has no backend server,
+no analytics, no telemetry, and no user account system. The developer cannot see
+anything you scan, configure, or download.
 
 ## What the extension accesses
 
-**Your Meshy session token.** The extension reads the `Authorization` header from
-requests the Meshy web app already sends to `api.meshy.ai`. This is how it asks
-Meshy to sign download links on your behalf without you pasting credentials.
+**Active tab 3D asset URLs (Page Scanner mode).** When you click **Scan active
+tab**, the extension uses Chrome's `activeTab` and `scripting` permissions to
+inspect the currently open tab for direct 3D model URLs (`.glb`, `.gltf`,
+`.fbx`, `.obj`, `.usdz`, `.stl`, `.ply`). Nothing is sent off your device; the
+URLs are shown only in the popup so you can choose which files to download.
+
+**Your studio session token (Library Archiver mode).** When using the bulk
+Library Archiver connector on a supported studio site, the extension reads the
+`Authorization` header from requests the web app already sends to its own API so
+you do not have to copy credentials manually.
 
 - Held in the service worker's memory only.
 - Never written to disk, never placed in extension storage, never synced.
 - Discarded when the browser closes or the extension reloads.
-- Sent to exactly one destination: the bridge running on your own machine — and
-  only when you have configured a remote storage host that requires it.
+- Never transmitted to the developer or any third party (only optionally relayed
+  to your own local bridge on `127.0.0.1` if you run one).
 
-**Your settings.** Your Meshy username, bridge URL, chosen formats, and
-concurrency values are kept in `chrome.storage.local` on your device.
-
-**Model metadata.** Titles, IDs, licenses, and download URLs for the models you
-choose to archive are passed to your local bridge so it can fetch and label them.
+**Your settings.** Your chosen destination (browser downloads or local bridge),
+folder name, formats, and concurrency values are stored locally in
+`chrome.storage.local` on your device.
 
 ## What is transmitted, and where
 
 | Destination | Data | Why |
 | --- | --- | --- |
-| `api.meshy.ai` | Your existing session token | List your follows; sign download URLs |
-| `assets.meshy.ai` | Signed URL requests | Download the model files |
-| `localhost` (your bridge) | Model metadata and signed URLs | Fetch files to your storage |
+| Source 3D platform CDN | Standard download requests for URLs you select | Save the 3D model files to your machine |
+| Supported studio API (`api.meshy.ai`) | Your existing session token (Library Archiver mode only) | List your accessible models/follows and sign download URLs |
+| `localhost` / `127.0.0.1` (optional local bridge) | Model metadata and download URLs | Write files to a custom folder, external drive, or NAS you control |
 
-There are no other network destinations. No data is sent to the developer or to
-any third party. There is no telemetry, crash reporting, or usage tracking.
-
-## The local control channel
-
-The bridge can hold a queued command (start or stop an archive) that the
-extension polls for. This exists so runs can be scheduled or scripted. The
-bridge listens on `127.0.0.1` only, so nothing outside your machine can reach
-it, and a queued command can only do what you could already do from the popup.
-No credentials pass through this channel.
+There are no other network destinations. No data is collected, sold, or
+transferred to the developer or to any third party.
 
 ## What is stored on your device
 
-- Downloaded model files, in the storage directory you configure.
-- A `records.jsonl` manifest per creator, recording each model's ID, name,
-  format, and license.
+- Downloaded 3D model files, in your Downloads folder or configured bridge
+  directory.
+- A bounded local skip-list in `chrome.storage.local` so re-runs skip already
+  downloaded files.
 - Your extension settings.
 
-You can delete any of it at any time by removing the files or uninstalling the
-extension. Uninstalling clears all extension storage.
+Uninstalling the extension immediately clears all extension storage.
 
 ## Permissions and why they exist
 
 | Permission | Purpose |
 | --- | --- |
-| `webRequest` + `api.meshy.ai` host access | Read the session token from Meshy's own API calls. Requests are observed, never modified or blocked. |
-| `www.meshy.ai` host access | Fallback session lookup, and refreshing a tab to obtain a fresh token. |
-| `assets.meshy.ai` host access | Fetch the model files. |
-| `downloads` | Save models to your Downloads folder in the default destination mode. Only files you asked to archive are downloaded. |
-| `localhost` host access | Talk to the bridge you run, if you choose that destination. |
-| `storage` | Remember your settings, and which files were already downloaded so re-runs can skip them. |
-| `tabs` | Find or open a Meshy tab so the session can refresh. |
-| `alarms` | Periodically refresh the session during a long run. |
-
-The extension does not read page content, browsing history, cookies from other
-sites, or any site other than Meshy.
+| `activeTab` + `scripting` | Inspect the active tab only when you click **Scan active tab** to find downloadable 3D model files on TripoSR, Tripo3D, Rodin, Luma, Sketchfab, Meshy, and other 3D web sites. |
+| `downloads` | Save selected 3D model files to your Downloads folder. Only files you explicitly choose are downloaded. |
+| `storage` | Remember your settings and which files were already downloaded so repeat runs skip them. |
+| `webRequest` + `api.meshy.ai` host access | Read-only observation of the session token in Library Archiver mode. Requests are never modified or blocked. |
+| `www.meshy.ai` / `assets.meshy.ai` host access | Session refresh and model file downloads in Library Archiver mode. |
+| `tabs` | Locate or refresh a supported studio tab during long Library Archiver runs, and identify the active tab for Page Scanner. |
+| `alarms` | Schedule periodic session refresh during long Library Archiver runs. |
+| `localhost` / `127.0.0.1` host access | Communicate with the optional local bridge server running on your own machine. |
 
 ## Content licensing
 
-This tool does not grant rights to any model it downloads. Each model's license
-is set by its creator and recorded in the manifest. You are responsible for
-honouring those licenses and Meshy's Terms of Service.
+This tool does not grant rights to any 3D model it downloads. You are
+responsible for respecting each model's license, creators' rights, and each
+platform's Terms of Service.
 
 ## Contact
 
-Questions or concerns: open an issue on the project's GitHub repository.
+Questions or concerns: open an issue at
+https://github.com/BlizzHacker/3d-asset-downloader.

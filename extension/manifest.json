@@ -1,10 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "Meshy Asset Vault",
-  "version": "2.1.1",
-  "description": "Bulk-download your Meshy 3D models and creators you follow — GLB, FBX, OBJ and rigged animations — with a resumable local pipeline.",
+  "name": "3D Asset Downloader",
+  "version": "3.0.0",
+  "description": "Bulk-download 3D models (GLB, FBX, OBJ, USDZ, STL) from TripoSR, Tripo3D, Meshy, and other 3D web platforms to local storage.",
   "minimum_chrome_version": "116",
   "permissions": [
+    "activeTab",
+    "scripting",
     "storage",
     "alarms",
     "tabs",
@@ -20,7 +22,7 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Meshy Asset Vault",
+    "default_title": "3D Asset Downloader",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",

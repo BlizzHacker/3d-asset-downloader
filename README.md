@@ -1,32 +1,40 @@
-# Meshy Asset Vault
+# 3D Asset Downloader
 
-Bulk-archive your [Meshy](https://www.meshy.ai) 3D models — and the creators you
-follow — to storage you actually control.
+Bulk-download and archive 3D models (GLB, GLTF, FBX, OBJ, USDZ, STL, PLY) from
+**TripoSR**, **Tripo3D**, **Meshy**, **Hyper3D Rodin**, **Luma**, **Sketchfab**,
+**Hugging Face 3D Spaces**, and other 3D web platforms — to local storage you
+control.
 
-Meshy's web UI downloads one model at a time, through a save dialog, in one
-format. If you have thousands of models, that isn't a workflow. Asset Vault turns
-it into a single button: pick your sources, pick your formats, walk away.
+Most 3D web platforms force you to click through a save dialog one model and one
+format at a time. **3D Asset Downloader** turns downloading and archiving into a
+single, resumable workflow with two built-in modes:
+
+1. **Universal Page Scanner** — Works on any 3D web page (TripoSR, Tripo3D,
+   Hyper3D Rodin, Luma, Hunyuan3D, Sketchfab, Meshy, Poly Pizza, Hugging Face
+   Spaces, and custom WebGL / `<model-viewer>` sites). Detects loaded 3D assets
+   on the active tab and downloads selected files in one click.
+2. **Library Archiver** — Deep bulk-archiving connector for supported 3D studio
+   libraries (currently including Meshy): enumerates full creator catalogues,
+   follows/subscriptions, rigged animation clips, and multiple formats (GLB,
+   FBX, OBJ) with automatic resume.
 
 ```
-Extension (your browser session)          Bridge (your machine)
-  ├── enumerate published models  ──────►
-  ├── sign time-limited URLs      ──────►   fetch bytes ──► your storage
-  └── collect animation clips     ──────►   verify + manifest
+Extension (your browser)                    Destination (your machine)
+  ├── Page Scanner (any 3D site)   ──────►  Chrome Downloads folder (default)
+  └── Library Archiver (studios)   ──────►  OR optional Local Bridge ──► NAS / external drive
 ```
 
 ## Features
 
-- **Whole-library archiving** — every published model for any creator, not just
-  the first page.
-- **Follows and subscriptions** — archive everyone you follow in one run.
-- **Rigged animations** — prefers animation clips and armatures as GLB files;
-  static GLB is used when no clips are available. You can also keep both.
-- **GLB / FBX / OBJ** — request any combination.
-- **Hands-off authentication** — reads the session your browser already has. No
-  API keys, no DevTools, no copying tokens.
-- **Resumable** — re-running skips anything already on disk and verified.
-- **Local only** — files go straight from Meshy's CDN to your disk. There is no
-  server component and no telemetry.
+- **Multi-platform 3D support** — Works with TripoSR, Tripo3D, Meshy, Hyper3D
+  Rodin, Luma, Sketchfab, Hugging Face 3D Spaces, and general 3D web sites.
+- **Broad format support** — GLB, GLTF, FBX, OBJ, USDZ, STL, and PLY.
+- **Whole-library archiving** — For supported studio connectors, archives every
+  published model for a creator, everyone you follow or subscribe to, and rigged
+  animation clips as separate GLB files.
+- **Resumable** — Re-running skips files already downloaded and verified.
+- **Local only** — Files go directly from the platform CDN to your disk. No
+  cloud backend, no account, and no telemetry.
 
 ## Where files go
 
@@ -39,13 +47,12 @@ Two destinations, chosen in **Settings**:
 | Works on | Any Chrome device, including Chromebooks | Machines where you can run Node |
 | Best for | Most people | Very large archives, NAS, external drives |
 
-Browser mode defaults to `Downloads/MeshyAssetVault/<creator>/<format>/` and
+Browser mode defaults to `Downloads/3DAssetDownloader/<source>/<format>/` and
 skips anything it has already fetched, so re-running only picks up what is new.
 
 ## Requirements
 
 - Chrome, Brave, Edge, or another Chromium browser (v116+)
-- A Meshy account you are signed into
 - *(Bridge mode only)* [Node.js](https://nodejs.org) 18 or newer
 
 ## Install
@@ -55,7 +62,7 @@ skips anything it has already fetched, so re-running only picks up what is new.
 3. **Load unpacked** → select the `extension/` folder
 
 That's it for browser downloads. Open **Settings** (gear icon) to pick a folder
-name, formats, and concurrency.
+name, destination, and concurrency.
 
 ### Optional: the local bridge
 
@@ -71,103 +78,68 @@ npm start
 
 Then in **Settings**, choose **Local bridge**, confirm the URL, and set the
 storage folder — the **Apply folder to bridge** button configures the running
-server for you, so there is no config file to hand-edit.
-
-The bridge listens on `127.0.0.1` only and accepts connections from nothing but
-your own machine.
+server for you. The bridge listens on `127.0.0.1` only.
 
 ## Usage
 
-1. Sign in at [meshy.ai](https://www.meshy.ai) and leave a tab open.
-2. Click the Asset Vault icon.
+### Page Scanner (TripoSR, Tripo3D, Rodin, Luma, Sketchfab, any 3D site)
+
+1. Open any 3D generator, gallery, or model preview page in Chrome.
+2. Click the **3D Asset Downloader** icon and select **Page Scanner**.
+3. Click **Scan active tab** to detect GLB, GLTF, FBX, OBJ, USDZ, STL, and PLY
+   assets on the page.
+4. Select the assets you want and click **Download selected**.
+
+### Library Archiver (Supported studio connector)
+
+1. Sign in to your supported 3D studio account in a browser tab.
+2. Open **3D Asset Downloader** and switch to **Library Archiver**.
 3. Choose sources (follows, subscriptions, your own models, usernames, or
-   Meshy profile links) and formats.
-4. **Start archive**.
+   profile/model links) and formats (GLB, FBX, OBJ, rigged animations).
+4. Click **Start archive**.
 
-Files land under your storage directory, organised per creator:
+Files land under your storage directory, organised per source and format:
 
 ```
-vault/
-└── PICKTURA/
-    ├── glb/         019f6396-…__The_Arcane_Cart_Merchant.glb
+3DAssetDownloader/
+└── <source>/
+    ├── glb/
     ├── fbx/
-    ├── animated/    019f670f-…__Hooded_Goblin_Outlaw__Walking.glb
-    └── _manifest/   records.jsonl
+    ├── animated/
+    └── _manifest/   records.jsonl  (bridge mode)
 ```
-
-## Scripted and scheduled runs
-
-The bridge accepts a queued command, which the extension picks up within about
-30 seconds. Useful for cron jobs or kicking off an archive without opening the
-popup:
-
-```bash
-curl -X POST http://localhost:19950/api/command \
-  -H 'Content-Type: application/json' \
-  -d '{"action":"start","options":{
-        "includeFollowing":true,
-        "includeSubscribed":true,
-        "includeAnimations":true,
-        "formats":["glb"]}}'
-```
-
-`{"action":"stop"}` halts a run the same way. The bridge binds to `127.0.0.1`
-only, and a queued command can do nothing you could not do from the popup.
-
-## How authentication works
-
-Meshy's web app signs its API calls with a short-lived token that it rotates
-roughly every 15 minutes. The extension observes the `Authorization` header on
-requests the app is *already* making and keeps the newest one in memory.
-
-That token is used for exactly two things: listing your follows, and asking Meshy
-to sign a download URL. It is never written to disk, never synced, and never sent
-anywhere except your own local bridge. Signed URLs stay valid for about a day
-after they're minted, so a token expiring mid-run is harmless — the run pauses,
-picks up the next token, and continues.
 
 ## Licensing and fair use
 
-**This tool does not grant you rights to anything.** Every model on Meshy carries
-a license set by its creator. Asset Vault records that license alongside every
-file it writes, in `_manifest/records.jsonl` — check it before you use, remix, or
-redistribute anything, and credit creators when their license asks you to.
-
-Please also be considerate with concurrency settings. The defaults are
-deliberately modest because every request is load on someone else's
-infrastructure. Use this on accounts you have legitimate access to, and follow
-[Meshy's Terms of Service](https://www.meshy.ai/terms).
-
-## Troubleshooting
-
-| Symptom | Fix |
-| --- | --- |
-| "Local bridge offline" | Start it: `cd bridge && npm start` |
-| "No Meshy session yet" | Open meshy.ai while signed in and click **Reconnect Meshy session** |
-| Run pauses on "waiting for session" | Normal — a token rotated; it resumes on its own |
-| FBX/OBJ crawl compared to GLB | Expected. Meshy converts those on demand, server-side |
-| A few models are skipped | Not every model publishes every format; check the manifest |
+**This tool does not grant you rights to any model.** Every 3D asset carries a
+license set by its creator or platform. Check and honour each model's license,
+credit creators when required, and follow each platform's Terms of Service. Use
+this tool only with accounts and assets you legitimately have access to.
 
 ## Development
 
 ```
 extension/
 ├── manifest.json
-├── background.js      orchestration, run state
-├── lib/api.js         Meshy endpoints
-├── lib/token.js       session capture
-├── content.js         localStorage fallback
-├── popup.*            main UI
+├── background.js      orchestration, download sink dispatch, run state
+├── lib/scanner.js     universal on-demand 3D page scanner (activeTab)
+├── lib/api.js         studio library connector endpoints
+├── lib/token.js       in-memory session capture for studio connector
+├── lib/sink.js        browser downloads & local bridge delivery sinks
+├── content.js         session fallback for supported studio tabs
+├── popup.*            main UI (Page Scanner + Library Archiver)
 └── options.*          settings
 bridge/
-└── server.js          download queue, validation, manifests
+└── server.js          local download queue, validation, manifests
 ```
-
-Load unpacked and hit reload on `chrome://extensions` after edits. The service
-worker's console (**Inspect views → service worker**) is where run logs appear.
 
 ## License
 
 MIT — see [LICENSE](LICENSE).
 
-Not affiliated with, endorsed by, or sponsored by Meshy.
+---
+
+*3D Asset Downloader is an independent, open-source project and is not
+affiliated with, endorsed by, or sponsored by Tripo, Meshy, Hyper3D, Luma,
+Sketchfab, Hugging Face, or any other 3D platform. All product names and
+trademarks belong to their respective owners.*

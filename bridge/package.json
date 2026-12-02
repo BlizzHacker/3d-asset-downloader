@@ -1,9 +1,9 @@
 {
-  "name": "meshy-asset-vault-bridge",
-  "version": "2.0.0",
+  "name": "3d-asset-downloader-bridge",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
-  "description": "Local bridge that receives signed download URLs from the Meshy Asset Vault extension and writes files to your own storage.",
+  "description": "Local bridge that receives download URLs from the 3D Asset Downloader extension and writes 3D model files to your own storage.",
   "license": "MIT",
   "engines": {
     "node": ">=18"

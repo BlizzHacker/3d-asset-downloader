@@ -3,89 +3,124 @@
 <head>
   <meta charset="utf-8" />
   <link rel="stylesheet" href="popup.css" />
-  <title>Meshy Asset Vault</title>
+  <title>3D Asset Downloader</title>
 </head>
 <body>
   <header class="app-header">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"></span>
       <div>
-        <h1>Meshy Asset Vault</h1>
-        <p class="tagline">Bulk model archiver</p>
+        <h1>3D Asset Downloader</h1>
+        <p class="tagline">Multi-platform 3D model archiver</p>
       </div>
     </div>
     <button id="openOptions" class="icon-button" title="Settings" aria-label="Settings">&#9881;</button>
   </header>
 
   <div id="bridgeStatus" class="banner banner--pending" role="status">
-    <span class="dot" aria-hidden="true"></span><span id="bridgeText">Checking local bridge…</span>
+    <span class="dot" aria-hidden="true"></span><span id="bridgeText">Checking destination…</span>
   </div>
-  <div id="tokenStatus" class="banner banner--pending" role="status">
-    <span class="dot" aria-hidden="true"></span><span id="tokenText">Waiting for Meshy session…</span>
+
+  <nav class="mode-tabs" role="tablist" aria-label="Download mode">
+    <button id="tabScanner" class="mode-tab mode-tab--active" role="tab" aria-selected="true">Page Scanner</button>
+    <button id="tabLibrary" class="mode-tab" role="tab" aria-selected="false">Library Archiver</button>
+  </nav>
+
+  <!-- Universal Page Scanner (TripoSR, Tripo3D, Rodin, Luma, Sketchfab, Meshy, etc.) -->
+  <div id="viewScanner" class="tab-view">
+    <section class="panel">
+      <h2 class="panel-title">Universal 3D Page Scanner</h2>
+      <div class="platform-pills">
+        <span class="pill">TripoSR</span>
+        <span class="pill">Tripo3D</span>
+        <span class="pill">Meshy</span>
+        <span class="pill">Rodin</span>
+        <span class="pill">Luma</span>
+        <span class="pill">Sketchfab</span>
+        <span class="pill">Any 3D Site</span>
+      </div>
+      <p class="hint" style="margin-top:0;margin-bottom:8px;">
+        Detects GLB, GLTF, FBX, OBJ, USDZ, STL, and PLY assets loaded on the active tab and saves them to your local folder or bridge.
+      </p>
+      <button id="scanPage" class="button button--primary" style="width:100%;">Scan active tab</button>
+      <p id="scanStatus" class="hint">Open any 3D generator or model page and click Scan.</p>
+      <div id="assetList" class="asset-list" hidden></div>
+    </section>
+
+    <footer class="actions">
+      <button id="downloadScanned" class="button button--primary" disabled>Download selected</button>
+    </footer>
   </div>
-  <button id="primeSession" class="button button--ghost">Reconnect Meshy session</button>
 
-  <section class="panel">
-    <h2 class="panel-title">Sources</h2>
-    <label class="check">
-      <input type="checkbox" id="includeFollowing" checked />
-      <span>Creators I follow</span>
-    </label>
-    <label class="check">
-      <input type="checkbox" id="includeSubscribed" checked />
-      <span>Creators I subscribe to</span>
-    </label>
-    <label class="check">
-      <input type="checkbox" id="includeSelf" />
-      <span>My own published models</span>
-    </label>
-
-    <label class="field">
-      <span class="field-label">Additional usernames</span>
-      <input type="text" id="usernames" placeholder="username, @username, or Meshy profile URL" />
-    </label>
-
-    <button id="preview" class="button button--ghost">Preview creator list</button>
-    <div id="creatorList" class="creator-list" hidden></div>
-  </section>
-
-  <section class="panel">
-    <h2 class="panel-title">Formats</h2>
-    <div class="chip-row">
-      <label class="chip"><input type="checkbox" value="glb" checked /><span>GLB</span></label>
-      <label class="chip"><input type="checkbox" value="fbx" /><span>FBX</span></label>
-      <label class="chip"><input type="checkbox" value="obj" /><span>OBJ</span></label>
+  <!-- Bulk Library Archiver (Deep Studio Connector) -->
+  <div id="viewLibrary" class="tab-view" hidden>
+    <div id="tokenStatus" class="banner banner--pending" role="status">
+      <span class="dot" aria-hidden="true"></span><span id="tokenText">Waiting for studio session…</span>
     </div>
-    <label class="check">
-      <input type="checkbox" id="includeAnimations" checked />
-      <span>Rigged animation clips (GLB)</span>
-    </label>
-    <label class="check">
-      <input type="checkbox" id="includeStaticForAnimated" />
-      <span>Also download static GLB when clips exist</span>
-    </label>
-    <p class="hint">By default, animated models use their rigged GLB clips; other models use the static GLB. FBX and OBJ are converted on demand and download far slower.</p>
-  </section>
+    <button id="primeSession" class="button button--ghost" style="margin-top:0;margin-bottom:10px;">Reconnect studio session</button>
 
-  <section class="panel">
-    <div class="progress-head">
-      <h2 class="panel-title">Progress</h2>
-      <span id="phase" class="phase">idle</span>
-    </div>
-    <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
-    <p id="sourceLine" class="source-line">No run in progress</p>
-    <div class="stats">
-      <div class="stat"><span class="stat-key">Models</span><span id="statModels" class="stat-value">0</span></div>
-      <div class="stat"><span class="stat-key">Resolved</span><span id="statResolved" class="stat-value">0</span></div>
-      <div class="stat"><span class="stat-key">Clips</span><span id="statClips" class="stat-value">0</span></div>
-      <div class="stat"><span class="stat-key">Skipped</span><span id="statFailed" class="stat-value">0</span></div>
-    </div>
-  </section>
+    <section class="panel">
+      <h2 class="panel-title">Sources</h2>
+      <label class="check">
+        <input type="checkbox" id="includeFollowing" checked />
+        <span>Creators I follow</span>
+      </label>
+      <label class="check">
+        <input type="checkbox" id="includeSubscribed" checked />
+        <span>Creators I subscribe to</span>
+      </label>
+      <label class="check">
+        <input type="checkbox" id="includeSelf" />
+        <span>My own published models</span>
+      </label>
 
-  <footer class="actions">
-    <button id="start" class="button button--primary">Start archive</button>
-    <button id="stop" class="button button--danger" disabled>Stop</button>
-  </footer>
+      <label class="field">
+        <span class="field-label">Additional usernames or model links</span>
+        <input type="text" id="usernames" placeholder="username, @username, profile URL, or model link" />
+      </label>
+
+      <button id="preview" class="button button--ghost">Preview creator list</button>
+      <div id="creatorList" class="creator-list" hidden></div>
+    </section>
+
+    <section class="panel">
+      <h2 class="panel-title">Formats</h2>
+      <div class="chip-row">
+        <label class="chip"><input type="checkbox" value="glb" checked /><span>GLB</span></label>
+        <label class="chip"><input type="checkbox" value="fbx" /><span>FBX</span></label>
+        <label class="chip"><input type="checkbox" value="obj" /><span>OBJ</span></label>
+      </div>
+      <label class="check">
+        <input type="checkbox" id="includeAnimations" checked />
+        <span>Rigged animation clips (GLB)</span>
+      </label>
+      <label class="check">
+        <input type="checkbox" id="includeStaticForAnimated" />
+        <span>Also download static GLB when clips exist</span>
+      </label>
+      <p class="hint">By default, animated models use their rigged GLB clips; other models use the static GLB. FBX and OBJ are converted on demand and download slower.</p>
+    </section>
+
+    <section class="panel">
+      <div class="progress-head">
+        <h2 class="panel-title">Progress</h2>
+        <span id="phase" class="phase">idle</span>
+      </div>
+      <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
+      <p id="sourceLine" class="source-line">No run in progress</p>
+      <div class="stats">
+        <div class="stat"><span class="stat-key">Models</span><span id="statModels" class="stat-value">0</span></div>
+        <div class="stat"><span class="stat-key">Resolved</span><span id="statResolved" class="stat-value">0</span></div>
+        <div class="stat"><span class="stat-key">Clips</span><span id="statClips" class="stat-value">0</span></div>
+        <div class="stat"><span class="stat-key">Skipped</span><span id="statFailed" class="stat-value">0</span></div>
+      </div>
+    </section>
+
+    <footer class="actions">
+      <button id="start" class="button button--primary">Start archive</button>
+      <button id="stop" class="button button--danger" disabled>Stop</button>
+    </footer>
+  </div>
 
   <script type="module" src="popup.js"></script>
 </body>
