@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy — 3D Asset Downloader</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; max-width: 780px; margin: 40px auto; padding: 0 20px 60px; line-height: 1.65; color: #e8ecf4; background: #0b0d12; }
+    h1, h2 { color: #ffffff; margin-top: 28px; }
+    a { color: #38bdf8; }
+    code { background: #1c2230; padding: 2px 5px; border-radius: 4px; font-size: 0.9em; }
+    table { width: 100%; border-collapse: collapse; margin: 16px 0; }
+    th, td { text-align: left; border: 1px solid #262d3d; padding: 10px; vertical-align: top; }
+    th { background: #141821; }
+    .muted { color: #8a94a8; }
+  </style>
+</head>
+<body>
+  <h1>Privacy Policy — 3D Asset Downloader</h1>
+  <p class="muted">Last updated: 2 December 2026</p>
+
+  <p>3D Asset Downloader is a local-only Chrome extension. It has no backend server, no analytics, no telemetry, and no user account system. The developer cannot see anything you scan, configure, or download.</p>
+
+  <h2>What the extension accesses</h2>
+  <ul>
+    <li><strong>Active tab 3D asset URLs (Page Scanner mode):</strong> When you click <em>Scan active tab</em>, the extension uses Chrome's <code>activeTab</code> and <code>scripting</code> permissions to inspect the currently open tab for direct 3D model URLs (<code>.glb</code>, <code>.gltf</code>, <code>.fbx</code>, <code>.obj</code>, <code>.usdz</code>, <code>.stl</code>, <code>.ply</code>). Nothing is sent off your device; detected URLs are displayed only in the popup so you can choose which files to download.</li>
+    <li><strong>Studio session token (Library Archiver mode):</strong> When using the bulk Library Archiver connector on a supported studio site, the extension reads the <code>Authorization</code> header from requests the web app already sends to its own API. It is held in service-worker memory only, never written to disk or synced, discarded when the browser closes or reloads, and never transmitted to the developer or any third party.</li>
+    <li><strong>Settings:</strong> Your chosen destination (browser downloads or optional local bridge), folder name, formats, and concurrency values are stored locally in <code>chrome.storage.local</code> on your device.</li>
+  </ul>
+
+  <h2>What is transmitted, and where</h2>
+  <table>
+    <thead>
+      <tr><th>Destination</th><th>Data</th><th>Purpose</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Source 3D platform CDN</td><td>Standard download requests for URLs you select</td><td>Save selected 3D model files to your machine</td></tr>
+      <tr><td>Supported studio API</td><td>Your existing browser session token (Library Archiver mode only)</td><td>List your accessible models/follows and sign download URLs</td></tr>
+      <tr><td><code>127.0.0.1</code> / <code>localhost</code> (optional local bridge)</td><td>Model metadata and download URLs</td><td>Write files to a custom folder, external drive, or NAS you control</td></tr>
+    </tbody>
+  </table>
+  <p>There are no other network destinations. No data is collected, sold, or transferred to the developer or any third party.</p>
+
+  <h2>Permissions and why they exist</h2>
+  <ul>
+    <li><code>activeTab</code> + <code>scripting</code>: Inspect the active tab only when you click <em>Scan active tab</em> to discover downloadable 3D model files.</li>
+    <li><code>downloads</code>: Save user-selected 3D model files to your Downloads folder.</li>
+    <li><code>storage</code>: Store preferences and a bounded local skip-list so repeat runs skip already-downloaded files.</li>
+    <li><code>webRequest</code> + supported studio host access: Read-only observation of the session token in Library Archiver mode. Requests are never modified or blocked.</li>
+    <li><code>tabs</code> + <code>alarms</code>: Identify the active tab for scanning and refresh a signed-in studio tab during long archive runs.</li>
+    <li><code>localhost</code> / <code>127.0.0.1</code>: Communicate with the optional local bridge server running on your own machine.</li>
+  </ul>
+
+  <h2>Data retention &amp; deletion</h2>
+  <p>All settings and skip-list entries live exclusively in your browser's local storage. Uninstalling the extension removes all extension storage immediately.</p>
+
+  <h2>Contact</h2>
+  <p>Questions or privacy inquiries: see <a href="./support.html">Support</a> or open an issue on <a href="https://github.com/BlizzHacker/3d-asset-downloader/issues">GitHub</a>.</p>
+</body>
+</html>
