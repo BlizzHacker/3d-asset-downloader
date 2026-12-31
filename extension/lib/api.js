@@ -1,12 +1,25 @@
 /**
- * Meshy web API client.
+ * Meshy API client — strictly enforces Meshy's server-side authorization.
  *
- * Two classes of endpoint are used:
- *   - Public  (no credentials): showcase listings and task details.
- *   - Session (Bearer token):   follow/subscription lists and asset-url signing.
+ * Supports two authorized workflows:
+ *   1. Official Meshy OpenAPI (API Key): authenticates with the user's own
+ *      Meshy API key (https://www.meshy.ai/settings/api) to bulk-export their
+ *      own succeeded Text-to-3D and Image-to-3D tasks.
+ *   2. Paid Account Session (Library Archiver): authenticates with the user's
+ *      own active Meshy browser session to bulk-download assets their paid
+ *      account is authorized to download (own models, followed/subscribed
+ *      creators, or explicit links) via Meshy's authorized asset-url endpoint.
  *
- * The Bearer token is never stored remotely and never leaves the machine except
- * to the user's own local bridge. See docs/PRIVACY.md.
+ * Server-side authorization is ALWAYS respected:
+ *   - Every download in session mode requires an authorized signAssetUrl()
+ *     response from Meshy's server first.
+ *   - HTTP 403 (plan/paywall restriction) stops the download immediately and
+ *     is never bypassed.
+ *   - Animation clips are NEVER downloaded unless Meshy's server first
+ *     authorizes the model via signAssetUrl().
+ *
+ * Credentials never leave the machine except to api.meshy.ai (and optionally
+ * the user's own local bridge). See docs/PRIVACY.md.
  */
 
 export const API = 'https://api.meshy.ai';
@@ -19,7 +32,9 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function authHeader(token) {
   if (!token) return null;
-  return token.startsWith('Bearer ') ? token : `Bearer ${token}`;
+  const trimmed = String(token).trim();
+  if (!trimmed) return null;
+  return trimmed.startsWith('Bearer ') ? trimmed : `Bearer ${trimmed}`;
 }
 
 async function request(url, { token, retries = 4, signal } = {}) {
@@ -55,9 +70,134 @@ async function request(url, { token, retries = 4, signal } = {}) {
   }
 }
 
+// ------------------------------------------------ Official Meshy OpenAPI v2
+
+function extractTaskArray(payload) {
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.result)) return payload.result;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.tasks)) return payload.tasks;
+  return [];
+}
+
+function normalizeOpenApiTask(task, fallbackType = 'model') {
+  if (!task || typeof task !== 'object') return null;
+  const status = String(task.status || '').toUpperCase();
+  if (status && status !== 'SUCCEEDED') return null;
+
+  const modelUrls = task.model_urls ?? task.output?.model_urls ?? null;
+  if (!modelUrls || typeof modelUrls !== 'object') return null;
+
+  const urls = {};
+  for (const [fmt, url] of Object.entries(modelUrls)) {
+    if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
+      urls[fmt.toLowerCase()] = url;
+    }
+  }
+  if (Object.keys(urls).length === 0) return null;
+
+  const id = String(task.id || '').trim();
+  if (!id) return null;
+
+  const rawName = (task.prompt || task.name || task.art_style || '').trim();
+  const name = rawName ? rawName.slice(0, 80) : `${fallbackType}_${id.slice(0, 8)}`;
+
+  return {
+    taskId: id,
+    name,
+    type: task.type || fallbackType,
+    license: 'own-account',
+    modelUrls: urls
+  };
+}
+
 /**
- * Identify the signed-in account. Preferred over asking the user to type their
- * own username, and it is what anchors the follow/subscription lookups.
+ * Verify that a Meshy API key is valid and authorized.
+ */
+export async function verifyOpenApiKey(apiKey, { signal } = {}) {
+  const cleanKey = String(apiKey ?? '').trim();
+  if (!cleanKey) throw new Error('Enter your Meshy API key first.');
+
+  const endpoints = [
+    `${API}/openapi/v2/text-to-3d?page_num=1&page_size=1`,
+    `${API}/openapi/v2/tasks?page_num=1&page_size=1`
+  ];
+  let lastErr = null;
+  for (const url of endpoints) {
+    try {
+      await request(url, { token: cleanKey, retries: 1, signal });
+      return { ok: true };
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        throw new Error(`Meshy API key was rejected (HTTP ${err.status}). Check your paid Meshy API key.`);
+      }
+      lastErr = err;
+    }
+  }
+  throw lastErr ?? new Error('Could not reach Meshy OpenAPI.');
+}
+
+/**
+ * Enumerate the authenticated API key owner's own SUCCEEDED 3D tasks from
+ * Meshy's official OpenAPI.
+ */
+export async function listOpenApiTasks(apiKey, { signal, onProgress } = {}) {
+  const cleanKey = String(apiKey ?? '').trim();
+  if (!cleanKey) throw new Error('Meshy API key is required.');
+
+  const found = new Map();
+  const endpoints = [
+    { path: '/openapi/v2/text-to-3d', label: 'text-to-3d' },
+    { path: '/openapi/v1/image-to-3d', label: 'image-to-3d' },
+    { path: '/openapi/v2/tasks', label: 'task' }
+  ];
+
+  let anyEndpointSucceeded = false;
+
+  for (const ep of endpoints) {
+    for (let pageNum = 1; pageNum <= 100; pageNum++) {
+      const url = `${API}${ep.path}?page_num=${pageNum}&page_size=${PAGE_SIZE}`;
+      let payload;
+      try {
+        payload = await request(url, { token: cleanKey, retries: 2, signal });
+        anyEndpointSucceeded = true;
+      } catch (err) {
+        if (err.status === 401 || err.status === 403) {
+          throw new Error(`Meshy API key unauthorized (HTTP ${err.status}). Verify your paid Meshy API key.`);
+        }
+        if (err.status === 404 || err.status === OFFSET_CAP_STATUS) break;
+        throw err;
+      }
+
+      const rows = extractTaskArray(payload);
+      if (rows.length === 0) break;
+
+      let addedThisPage = 0;
+      for (const row of rows) {
+        const normalized = normalizeOpenApiTask(row, ep.label);
+        if (normalized && !found.has(normalized.taskId)) {
+          found.set(normalized.taskId, normalized);
+          addedThisPage++;
+        }
+      }
+      onProgress?.(found.size);
+
+      if (rows.length < PAGE_SIZE || addedThisPage === 0) break;
+      await sleep(150);
+    }
+  }
+
+  if (!anyEndpointSucceeded) {
+    throw new Error('Could not query Meshy OpenAPI task endpoints.');
+  }
+
+  return [...found.values()];
+}
+
+// ------------------------------------------------ Paid Account Session Mode
+
+/**
+ * Identify the signed-in account. Anchors follow/subscription and own-model lookups.
  */
 export async function getMe(token) {
   const data = await request(`${API}/web/v1/me/info`, { token });
@@ -68,20 +208,14 @@ export async function getMe(token) {
 }
 
 /**
- * Resolve a username to its stable user id. Requires a session token because
- * Meshy does not expose profile lookup publicly.
+ * Resolve a username to its stable user id (requires an authenticated session).
  */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function resolveUserId(username, token) {
   const clean = String(username).replace(/^@/, '').trim();
-
-  // A raw user id needs no lookup — and enumeration itself is public, so this
-  // path works even before a session token has been captured.
   if (UUID_RE.test(clean)) return { id: clean, username: clean };
 
-  // Meshy profile URLs can contain either a UID-like slug or a username.
-  // Try both lookup modes so both forms resolve to the same stable account ID.
   let lastError;
   for (const byUid of [true, false]) {
     try {
@@ -100,14 +234,13 @@ export async function resolveUserId(username, token) {
   throw new Error(`Could not resolve user "${clean}"`);
 }
 
-/** Paginate an authenticated relationship list (following / subscribed). */
 async function relationshipList(userId, kind, token, signal) {
   const seen = new Map();
   for (let pageNum = 1; ; pageNum++) {
     let data;
     try {
       data = await request(
-        `${API}/web/v1/users/${userId}/${kind}?pageSize=${PAGE_SIZE}&pageNum=${pageNum}`,
+        `${API}/web/v1/users/${encodeURIComponent(userId)}/${kind}?pageSize=${PAGE_SIZE}&pageNum=${pageNum}`,
         { token, signal }
       );
     } catch (err) {
@@ -117,7 +250,6 @@ async function relationshipList(userId, kind, token, signal) {
     const rows = data.result;
     if (!Array.isArray(rows) || rows.length === 0) break;
     for (const row of rows) {
-      // The payload nests the counterpart user under a few possible keys.
       const user = row.user ?? row.followingUser ?? row.targetUser ?? row;
       const id = user.id ?? user.userId ?? user.uid;
       if (id && !seen.has(id)) {
@@ -137,24 +269,22 @@ export const listSubscribed = (userId, token, signal) =>
   relationshipList(userId, 'subscribed', token, signal);
 
 /**
- * Enumerate every published showcase for a user.
- *
- * Deep pagination is capped per sort order, so we sweep newest-first and
- * oldest-first and union the results — that covers catalogues up to ~2x the cap.
- * This endpoint is public; no token is required.
+ * Enumerate published showcases for a user.
+ * Note: listing only returns metadata; actual file downloads MUST be authorized
+ * individually by Meshy's server via signAssetUrl().
  */
-export async function listShowcases(userId, { signal, onProgress } = {}) {
+export async function listShowcases(userId, token, { signal, onProgress } = {}) {
   const found = new Map();
   for (const sortBy of ['-created_at', '+created_at']) {
     for (let pageNum = 1; ; pageNum++) {
       const url =
         `${API}/web/public/v2/showcases?pageSize=${PAGE_SIZE}&pageNum=${pageNum}` +
-        `&publishedByUser=${userId}&sortBy=${encodeURIComponent(sortBy)}`;
+        `&publishedByUser=${encodeURIComponent(userId)}&sortBy=${encodeURIComponent(sortBy)}`;
       let data;
       try {
-        data = await request(url, { signal });
+        data = await request(url, { token, signal });
       } catch (err) {
-        if (err.status === OFFSET_CAP_STATUS) break; // reached the depth cap
+        if (err.status === OFFSET_CAP_STATUS) break;
         throw err;
       }
       const rows = data.result;
@@ -163,9 +293,7 @@ export async function listShowcases(userId, { signal, onProgress } = {}) {
         if (row?.id && !found.has(row.id)) {
           found.set(row.id, {
             showcaseId: row.id,
-            // asset-url is keyed on the underlying task id, NOT the showcase id.
             taskId: row.resultId ?? row.id,
-            // Names are frequently blank; `??` would let an empty string through.
             name: row.name?.trim() || 'untitled',
             license: row.license ?? 'unknown',
             mode: row.mode ?? '',
@@ -183,12 +311,18 @@ export async function listShowcases(userId, { signal, onProgress } = {}) {
 }
 
 /**
- * Sign a download URL for one model in one format.
- * Returns a time-limited URL that needs no credentials to fetch.
+ * Request an authorized download URL from Meshy's server for one model in one
+ * format. Meshy's server enforces subscription/plan permissions; HTTP 401/403
+ * responses are propagated and never bypassed.
  */
 export async function signAssetUrl(taskId, format, token, { type = 'Showcase', signal } = {}) {
+  if (!token) {
+    const error = new Error('Authentication required');
+    error.status = 401;
+    throw error;
+  }
   const data = await request(
-    `${API}/web/v2/tasks/${taskId}/asset-url?type=${type}&format=${format}`,
+    `${API}/web/v2/tasks/${encodeURIComponent(taskId)}/asset-url?type=${encodeURIComponent(type)}&format=${encodeURIComponent(format)}`,
     { token, signal, retries: 2 }
   );
   const url = data.result;
@@ -199,11 +333,15 @@ export async function signAssetUrl(taskId, format, token, { type = 'Showcase', s
 }
 
 /**
- * Animated models expose their clips publicly on the task detail — each action
- * carries a skinned animation GLB plus its armature. No token needed.
+ * Fetch rigged animation clip metadata for a model ONLY AFTER Meshy's server
+ * has already authorized downloading this model via signAssetUrl().
  */
-export async function listAnimationClips(taskId, { signal } = {}) {
-  const data = await request(`${API}/web/public/v2/tasks/${taskId}`, { signal, retries: 2 });
+export async function listAuthorizedAnimationClips(taskId, token, { signal } = {}) {
+  if (!token) return [];
+  const data = await request(
+    `${API}/web/public/v2/tasks/${encodeURIComponent(taskId)}`,
+    { token, signal, retries: 2 }
+  );
   const result = data.result ?? data;
   const actions = result?.result?.animate?.actions;
   if (!Array.isArray(actions)) return [];

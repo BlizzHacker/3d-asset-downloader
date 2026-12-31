@@ -23,9 +23,11 @@ const ACTIVE_PHASES = new Set([
 const SETTING_KEYS = {
   destination: 'browser',
   downloadFolder: '3DAssetDownloader',
+  authMode: 'session',
+  meshyApiKey: '',
   includeFollowing: true,
   includeSubscribed: true,
-  includeSelf: false,
+  includeSelf: true,
   includeAnimations: true,
   includeStaticForAnimated: false,
   usernames: '',
@@ -39,6 +41,17 @@ let scannedHost = 'web';
 
 function selectedFormats() {
   return [...document.querySelectorAll('.chip input:checked')].map((el) => el.value);
+}
+
+function currentAuthMode() {
+  return $('authApiKey').checked ? 'apikey' : 'session';
+}
+
+function syncAuthModeUI() {
+  const isApiKey = currentAuthMode() === 'apikey';
+  $('sessionSection').hidden = isApiKey;
+  $('apiKeySection').hidden = !isApiKey;
+  $('sessionFormatExtras').hidden = isApiKey;
 }
 
 function setBanner(el, textEl, tone, message) {
@@ -60,7 +73,7 @@ function switchTab(mode) {
 function renderToken(token) {
   if (!token?.present) {
     return setBanner($('tokenStatus'), $('tokenText'), 'pending',
-      'Studio session not captured — sign in to a supported 3D studio tab, then reconnect.');
+      'Meshy session not captured — sign in to your paid Meshy tab, then reconnect.');
   }
   if (token.expired) {
     return setBanner($('tokenStatus'), $('tokenText'), 'pending',
@@ -70,7 +83,7 @@ function renderToken(token) {
   const label = token.secondsLeft == null
     ? 'expiry unknown'
     : mins >= 1 ? mins + 'm' : token.secondsLeft + 's';
-  setBanner($('tokenStatus'), $('tokenText'), 'ok', `Studio session captured (${label} left)`);
+  setBanner($('tokenStatus'), $('tokenText'), 'ok', `Meshy session captured (${label} left)`);
 }
 
 function renderState(state) {
@@ -86,12 +99,15 @@ function renderState(state) {
     $('sourceLine').textContent = state.error || 'Run failed';
   } else if (state.currentSource) {
     const enumerating = state.phase === 'enumerating';
-    $('sourceLine').textContent =
-      `@${state.currentSource} — creator ${state.sourceIndex}/${state.sourceTotal}` +
-      (enumerating ? ` · found ${state.enumerated}` : '');
+    const label = state.authMode === 'apikey'
+      ? `Meshy OpenAPI (my tasks)` + (enumerating ? ` · found ${state.enumerated}` : '')
+      : `@${state.currentSource} — creator ${state.sourceIndex}/${state.sourceTotal}` +
+        (enumerating ? ` · found ${state.enumerated}` : '');
+    $('sourceLine').textContent = label;
   } else if (state.phase === 'done') {
-    $('sourceLine').textContent =
-      `Archived ${state.resolved} models across ${state.sourceTotal} creators`;
+    $('sourceLine').textContent = state.authMode === 'apikey'
+      ? `Exported ${state.resolved} models via Meshy OpenAPI`
+      : `Archived ${state.resolved} models across ${state.sourceTotal} sources`;
   } else if (state.phase === 'idle') {
     $('sourceLine').textContent = 'No run in progress';
   }
@@ -110,6 +126,16 @@ function renderScannedAssets(result) {
   scannedAssets = result?.assets ?? [];
   scannedHost = result?.host || 'web';
   const platform = detectPlatformName(scannedHost);
+
+  if (result?.blocked) {
+    list.hidden = true;
+    list.innerHTML = '';
+    $('downloadScanned').disabled = true;
+    $('scanStatus').textContent =
+      result.blockedReason ||
+      `Preview scanning is disabled on ${platform} to respect download permissions. Use Library Archiver with your paid account or API key.`;
+    return;
+  }
 
   if (scannedAssets.length === 0) {
     list.hidden = true;
@@ -223,6 +249,9 @@ async function checkDestination() {
 
 async function restoreSettings() {
   const stored = await chrome.storage.local.get(SETTING_KEYS);
+  $('authSession').checked = stored.authMode !== 'apikey';
+  $('authApiKey').checked = stored.authMode === 'apikey';
+  $('meshyApiKey').value = stored.meshyApiKey || '';
   $('includeFollowing').checked = stored.includeFollowing;
   $('includeSubscribed').checked = stored.includeSubscribed;
   $('includeSelf').checked = stored.includeSelf;
@@ -232,11 +261,14 @@ async function restoreSettings() {
   for (const input of document.querySelectorAll('.chip input')) {
     input.checked = stored.formats.includes(input.value);
   }
+  syncAuthModeUI();
   return stored;
 }
 
 function currentOptions() {
   return {
+    authMode: currentAuthMode(),
+    meshyApiKey: $('meshyApiKey').value.trim(),
     includeFollowing: $('includeFollowing').checked,
     includeSubscribed: $('includeSubscribed').checked,
     includeSelf: $('includeSelf').checked,
@@ -250,13 +282,36 @@ function currentOptions() {
 document.addEventListener('DOMContentLoaded', async () => {
   const stored = await restoreSettings();
 
-  // Default to Page Scanner on general 3D sites (TripoSR, Tripo3D, Rodin, Sketchfab, etc.)
-  // or keep the user's preferred mode.
   switchTab(stored.activeTabMode === 'library' ? 'library' : 'scanner');
 
   $('tabScanner').addEventListener('click', () => switchTab('scanner'));
   $('tabLibrary').addEventListener('click', () => switchTab('library'));
   $('openOptions').addEventListener('click', () => chrome.runtime.openOptionsPage());
+
+  for (const radio of document.querySelectorAll('input[name="authMode"]')) {
+    radio.addEventListener('change', () => {
+      syncAuthModeUI();
+      chrome.storage.local.set({ authMode: currentAuthMode() }).catch(() => {});
+    });
+  }
+
+  $('verifyApiKey').addEventListener('click', async () => {
+    const apiKey = $('meshyApiKey').value.trim();
+    if (!apiKey) {
+      $('apiKeyStatus').textContent = 'Enter your Meshy API key first.';
+      return;
+    }
+    $('apiKeyStatus').textContent = 'Verifying Meshy API key…';
+    const reply = await chrome.runtime
+      .sendMessage({ type: 'VERIFY_API_KEY', apiKey })
+      .catch((err) => ({ ok: false, error: err.message }));
+    if (reply?.ok) {
+      await chrome.storage.local.set({ meshyApiKey: apiKey });
+      $('apiKeyStatus').textContent = 'Meshy API key verified and saved locally.';
+    } else {
+      $('apiKeyStatus').textContent = reply?.error ?? 'Could not verify API key.';
+    }
+  });
 
   $('scanPage').addEventListener('click', runPageScan);
 
@@ -284,7 +339,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   $('primeSession').addEventListener('click', async () => {
-    setBanner($('tokenStatus'), $('tokenText'), 'pending', 'Reconnecting to studio session…');
+    setBanner($('tokenStatus'), $('tokenText'), 'pending', 'Reconnecting to Meshy session…');
     await chrome.runtime.sendMessage({ type: 'PRIME_TOKEN' }).catch(() => null);
     refresh();
   });
@@ -327,11 +382,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   $('start').addEventListener('click', async () => {
     const options = currentOptions();
-    if (options.formats.length === 0 && !options.includeAnimations) {
+    if (options.authMode === 'apikey' && !options.meshyApiKey) {
+      $('sourceLine').textContent = 'Enter your Meshy API key first.';
+      return;
+    }
+    if (options.formats.length === 0 && (options.authMode === 'apikey' || !options.includeAnimations)) {
       $('sourceLine').textContent = 'Pick at least one format.';
       return;
     }
     await chrome.storage.local.set({
+      authMode: options.authMode,
+      meshyApiKey: options.meshyApiKey,
       includeFollowing: options.includeFollowing,
       includeSubscribed: options.includeSubscribed,
       includeSelf: options.includeSelf,

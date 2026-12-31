@@ -3,16 +3,48 @@
  *
  * Runs on demand in the active tab via chrome.scripting.executeScript (using
  * activeTab permission — no broad host permissions required). Discovers
- * downloadable 3D assets (.glb, .gltf, .fbx, .obj, .usdz, .stl, .ply) across
- * TripoSR / Tripo3D, Hugging Face Spaces, Hyper3D Rodin, Luma, Sketchfab,
- * Meshy, Poly Pizza, and general 3D web pages.
+ * downloadable 3D assets (.glb, .gltf, .fbx, .obj, .usdz, .stl, .ply) on open
+ * 3D web pages (TripoSR, Hugging Face Spaces, Poly Pizza, modelviewer.dev,
+ * and self-hosted WebGL pages).
+ *
+ * Paywalled / preview-gated platforms (such as Meshy and Sketchfab) are
+ * explicitly excluded from preview scraping so the scanner can never bypass
+ * login or download restrictions. Meshy users should use the authenticated
+ * "My Library" exporter with their own Meshy API key or signed-in account.
  */
+
+export const PAYWALLED_PREVIEW_HOSTS = ['meshy.ai', 'sketchfab.com'];
+
+export function isPaywalledPreviewHost(hostname) {
+  const host = String(hostname || '').toLowerCase();
+  return PAYWALLED_PREVIEW_HOSTS.some(
+    (domain) => host === domain || host.endsWith(`.${domain}`)
+  );
+}
 
 /**
  * Executed inside the active tab's isolated world. Must be self-contained
  * because chrome.scripting.executeScript serializes the function body.
  */
 export function scanPageFor3DAssets() {
+  const BLOCKED_PREVIEW_HOSTS = ['meshy.ai', 'sketchfab.com'];
+  const currentHost = String(location.hostname || '').toLowerCase();
+  const isBlocked = BLOCKED_PREVIEW_HOSTS.some(
+    (domain) => currentHost === domain || currentHost.endsWith(`.${domain}`)
+  );
+
+  if (isBlocked) {
+    return {
+      host: location.hostname,
+      title: document.title || location.hostname,
+      url: location.href,
+      blocked: true,
+      blockedReason:
+        'Preview scanning is disabled on this site to respect download permissions. For Meshy, use the "My Library" tab with your own Meshy API key or signed-in account.',
+      assets: []
+    };
+  }
+
   const EXT_RE = /\.(glb|gltf|fbx|obj|usdz|stl|ply)(?:$|[?#])/i;
   const URL_IN_TEXT_RE = /https?:\/\/[^\s"'<>\\)]+\.(?:glb|gltf|fbx|obj|usdz|stl|ply)(?:\?[^\s"'<>\\)]*)?/gi;
 
@@ -57,6 +89,20 @@ export function scanPageFor3DAssets() {
     if (!/^https?:\/\//i.test(absolute)) return;
     if (!EXT_RE.test(absolute)) return;
 
+    // Never return preview asset URLs hosted on paywalled platforms.
+    try {
+      const assetHost = new URL(absolute).hostname.toLowerCase();
+      if (
+        BLOCKED_PREVIEW_HOSTS.some(
+          (domain) => assetHost === domain || assetHost.endsWith(`.${domain}`)
+        )
+      ) {
+        return;
+      }
+    } catch {
+      return;
+    }
+
     const dedupeKey = absolute.split('#')[0];
     if (found.has(dedupeKey)) return;
 
@@ -82,7 +128,7 @@ export function scanPageFor3DAssets() {
     }
   }
 
-  // 2. Network-loaded 3D resources via PerformanceResourceTiming (catches Three.js / WebGL / Gradio / TripoSR / Tripo3D loads)
+  // 2. Network-loaded 3D resources via PerformanceResourceTiming (open WebGL / Gradio / TripoSR pages)
   try {
     for (const entry of performance.getEntriesByType('resource')) {
       if (entry?.name && EXT_RE.test(entry.name)) {
@@ -93,7 +139,7 @@ export function scanPageFor3DAssets() {
     /* restricted timing API */
   }
 
-  // 3. Embedded JSON payloads (Next.js __NEXT_DATA__, Gradio config, inline state scripts)
+  // 3. Embedded JSON payloads (Gradio config, inline state scripts on open 3D tools)
   for (const script of document.querySelectorAll('script[type="application/json"], script#__NEXT_DATA__, script:not([src])')) {
     const text = script.textContent;
     if (!text || text.length > 2_000_000) continue;
@@ -110,6 +156,7 @@ export function scanPageFor3DAssets() {
     host: location.hostname,
     title: document.title || location.hostname,
     url: location.href,
+    blocked: false,
     assets: [...found.values()]
   };
 }

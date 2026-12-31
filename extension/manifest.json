@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "3D Asset Downloader",
-  "version": "3.0.0",
-  "description": "Bulk-download 3D models (GLB, FBX, OBJ, USDZ, STL) from TripoSR, Tripo3D, Meshy, and other 3D web platforms to local storage.",
+  "version": "3.1.0",
+  "description": "Bulk-download authorized 3D models (GLB, FBX, OBJ, USDZ, STL) for paid Meshy accounts, Meshy API, and open 3D web platforms.",
   "minimum_chrome_version": "116",
   "permissions": [
     "activeTab",

@@ -1,22 +1,29 @@
 # 3D Asset Downloader
 
-Bulk-download and archive 3D models (GLB, GLTF, FBX, OBJ, USDZ, STL, PLY) from
-**TripoSR**, **Tripo3D**, **Meshy**, **Hyper3D Rodin**, **Luma**, **Sketchfab**,
-**Hugging Face 3D Spaces**, and other 3D web platforms — to local storage you
-control.
+Bulk-download and archive authorized 3D models (GLB, GLTF, FBX, OBJ, USDZ, STL,
+PLY) from **Meshy** (paid accounts & official Meshy OpenAPI), **TripoSR**,
+**Tripo3D**, **Hyper3D Rodin**, **Luma**, **Hugging Face 3D Spaces**, and open
+3D web platforms — to local storage you control.
 
 Most 3D web platforms force you to click through a save dialog one model and one
-format at a time. **3D Asset Downloader** turns downloading and archiving into a
-single, resumable workflow with two built-in modes:
+format at a time. **3D Asset Downloader** turns authorized bulk downloading into
+a single, resumable workflow with two built-in modes:
 
-1. **Universal Page Scanner** — Works on any 3D web page (TripoSR, Tripo3D,
-   Hyper3D Rodin, Luma, Hunyuan3D, Sketchfab, Meshy, Poly Pizza, Hugging Face
-   Spaces, and custom WebGL / `<model-viewer>` sites). Detects loaded 3D assets
-   on the active tab and downloads selected files in one click.
-2. **Library Archiver** — Deep bulk-archiving connector for supported 3D studio
-   libraries (currently including Meshy): enumerates full creator catalogues,
-   follows/subscriptions, rigged animation clips, and multiple formats (GLB,
-   FBX, OBJ) with automatic resume.
+1. **Open 3D Page Scanner** — Works on open 3D web pages (TripoSR, Tripo3D,
+   Hyper3D Rodin, Luma, Hunyuan3D, Poly Pizza, Hugging Face Spaces, and custom
+   WebGL / `<model-viewer>` sites). Detects direct 3D assets on the active tab
+   and downloads selected files in one click. Paywalled preview players (such as
+   Meshy and Sketchfab) are explicitly excluded from preview scraping so login
+   and subscription gates are never bypassed.
+2. **Library Archiver (Meshy — Paid / Authorized Accounts)** — Bulk-downloading
+   connector supporting both:
+   - **Paid Meshy Session:** Bulk-downloads models your paid Meshy subscription
+     already authorizes (your own models, followed/subscribed creators, or
+     explicit links). Every download is authorized server-side by Meshy's signed
+     asset-url endpoint first; HTTP 403 stops the run immediately and is never
+     bypassed.
+   - **Official Meshy API Key:** Bulk-exports your own succeeded Text-to-3D and
+     Image-to-3D tasks via Meshy's official OpenAPI (`api.meshy.ai/openapi/v2`).
 
 ```
 Extension (your browser)                    Destination (your machine)

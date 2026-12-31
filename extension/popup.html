@@ -11,7 +11,7 @@
       <span class="brand-mark" aria-hidden="true"></span>
       <div>
         <h1>3D Asset Downloader</h1>
-        <p class="tagline">Multi-platform 3D model archiver</p>
+        <p class="tagline">Authorized 3D bulk downloader &amp; archiver</p>
       </div>
     </div>
     <button id="openOptions" class="icon-button" title="Settings" aria-label="Settings">&#9881;</button>
@@ -26,24 +26,24 @@
     <button id="tabLibrary" class="mode-tab" role="tab" aria-selected="false">Library Archiver</button>
   </nav>
 
-  <!-- Universal Page Scanner (TripoSR, Tripo3D, Rodin, Luma, Sketchfab, Meshy, etc.) -->
+  <!-- Universal Page Scanner (Open 3D platforms; paywalled previews excluded) -->
   <div id="viewScanner" class="tab-view">
     <section class="panel">
-      <h2 class="panel-title">Universal 3D Page Scanner</h2>
+      <h2 class="panel-title">Open 3D Page Scanner</h2>
       <div class="platform-pills">
         <span class="pill">TripoSR</span>
         <span class="pill">Tripo3D</span>
-        <span class="pill">Meshy</span>
         <span class="pill">Rodin</span>
         <span class="pill">Luma</span>
-        <span class="pill">Sketchfab</span>
-        <span class="pill">Any 3D Site</span>
+        <span class="pill">Poly Pizza</span>
+        <span class="pill">HF Spaces</span>
+        <span class="pill">Open 3D Sites</span>
       </div>
       <p class="hint" style="margin-top:0;margin-bottom:8px;">
-        Detects GLB, GLTF, FBX, OBJ, USDZ, STL, and PLY assets loaded on the active tab and saves them to your local folder or bridge.
+        Detects direct GLB, GLTF, FBX, OBJ, USDZ, STL, and PLY assets on open 3D pages. Paywalled preview players (such as Meshy) are excluded — use <strong>Library Archiver</strong> with your paid Meshy account or API key.
       </p>
       <button id="scanPage" class="button button--primary" style="width:100%;">Scan active tab</button>
-      <p id="scanStatus" class="hint">Open any 3D generator or model page and click Scan.</p>
+      <p id="scanStatus" class="hint">Open an open 3D generator or model page and click Scan.</p>
       <div id="assetList" class="asset-list" hidden></div>
     </section>
 
@@ -52,36 +52,69 @@
     </footer>
   </div>
 
-  <!-- Bulk Library Archiver (Deep Studio Connector) -->
+  <!-- Bulk Library Archiver (Authorized Paid Meshy Session OR Official Meshy API Key) -->
   <div id="viewLibrary" class="tab-view" hidden>
-    <div id="tokenStatus" class="banner banner--pending" role="status">
-      <span class="dot" aria-hidden="true"></span><span id="tokenText">Waiting for studio session…</span>
-    </div>
-    <button id="primeSession" class="button button--ghost" style="margin-top:0;margin-bottom:10px;">Reconnect studio session</button>
-
     <section class="panel">
-      <h2 class="panel-title">Sources</h2>
+      <h2 class="panel-title">Meshy Authentication</h2>
       <label class="check">
-        <input type="checkbox" id="includeFollowing" checked />
-        <span>Creators I follow</span>
-      </label>
-      <label class="check">
-        <input type="checkbox" id="includeSubscribed" checked />
-        <span>Creators I subscribe to</span>
+        <input type="radio" name="authMode" id="authSession" value="session" checked />
+        <span><strong>Paid Meshy Session</strong> — bulk-download authorized showcases &amp; own models</span>
       </label>
       <label class="check">
-        <input type="checkbox" id="includeSelf" />
-        <span>My own published models</span>
+        <input type="radio" name="authMode" id="authApiKey" value="apikey" />
+        <span><strong>Meshy API Key (Official OpenAPI)</strong> — export your own API tasks</span>
       </label>
-
-      <label class="field">
-        <span class="field-label">Additional usernames or model links</span>
-        <input type="text" id="usernames" placeholder="username, @username, profile URL, or model link" />
-      </label>
-
-      <button id="preview" class="button button--ghost">Preview creator list</button>
-      <div id="creatorList" class="creator-list" hidden></div>
+      <p class="hint" style="margin-top:4px;margin-bottom:0;">
+        Requires an active paid Meshy plan or API key. Meshy's server-side download permissions are always enforced.
+      </p>
     </section>
+
+    <!-- Paid Session controls -->
+    <div id="sessionSection">
+      <div id="tokenStatus" class="banner banner--pending" role="status">
+        <span class="dot" aria-hidden="true"></span><span id="tokenText">Waiting for Meshy session…</span>
+      </div>
+      <button id="primeSession" class="button button--ghost" style="margin-top:0;margin-bottom:10px;">Reconnect Meshy session</button>
+
+      <section class="panel">
+        <h2 class="panel-title">Sources (Authorized Downloads)</h2>
+        <label class="check">
+          <input type="checkbox" id="includeSelf" checked />
+          <span>My own published models</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="includeFollowing" checked />
+          <span>Creators I follow</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="includeSubscribed" checked />
+          <span>Creators I subscribe to</span>
+        </label>
+
+        <label class="field">
+          <span class="field-label">Additional usernames or model links</span>
+          <input type="text" id="usernames" placeholder="username, @username, profile URL, or model link" />
+        </label>
+
+        <button id="preview" class="button button--ghost">Preview creator list</button>
+        <div id="creatorList" class="creator-list" hidden></div>
+      </section>
+    </div>
+
+    <!-- Official Meshy OpenAPI Key controls -->
+    <div id="apiKeySection" hidden>
+      <section class="panel">
+        <h2 class="panel-title">Official Meshy API Key</h2>
+        <label class="field">
+          <span class="field-label">API Key (stored locally only)</span>
+          <input type="password" id="meshyApiKey" placeholder="msy_..." autocomplete="off" />
+        </label>
+        <button id="verifyApiKey" class="button button--ghost" style="margin-top:4px;">Verify API key</button>
+        <p id="apiKeyStatus" class="hint">
+          Get your key from meshy.ai/settings/api. Exports your own succeeded Text-to-3D &amp; Image-to-3D tasks via api.meshy.ai/openapi/v2.
+        </p>
+      </section>
+    </div>
 
     <section class="panel">
       <h2 class="panel-title">Formats</h2>
@@ -89,16 +122,19 @@
         <label class="chip"><input type="checkbox" value="glb" checked /><span>GLB</span></label>
         <label class="chip"><input type="checkbox" value="fbx" /><span>FBX</span></label>
         <label class="chip"><input type="checkbox" value="obj" /><span>OBJ</span></label>
+        <label class="chip"><input type="checkbox" value="usdz" /><span>USDZ</span></label>
       </div>
-      <label class="check">
-        <input type="checkbox" id="includeAnimations" checked />
-        <span>Rigged animation clips (GLB)</span>
-      </label>
-      <label class="check">
-        <input type="checkbox" id="includeStaticForAnimated" />
-        <span>Also download static GLB when clips exist</span>
-      </label>
-      <p class="hint">By default, animated models use their rigged GLB clips; other models use the static GLB. FBX and OBJ are converted on demand and download slower.</p>
+      <div id="sessionFormatExtras">
+        <label class="check">
+          <input type="checkbox" id="includeAnimations" checked />
+          <span>Rigged animation clips (GLB)</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="includeStaticForAnimated" />
+          <span>Also download static GLB when clips exist</span>
+        </label>
+        <p class="hint">By default, animated models use their rigged GLB clips; other models use the static GLB. FBX and OBJ are converted on demand and download slower.</p>
+      </div>
     </section>
 
     <section class="panel">

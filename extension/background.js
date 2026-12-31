@@ -1,35 +1,45 @@
 /**
  * 3D Asset Downloader — background orchestrator.
  *
- * Supports two workflows:
+ * Supports two compliant workflows:
  *   1. Universal Page Scanner: downloads detected 3D assets (GLB, GLTF, FBX,
- *      OBJ, USDZ, STL, PLY) from any active 3D web page (TripoSR, Tripo3D,
- *      Rodin, Luma, Sketchfab, Meshy, etc.).
- *   2. Library Archiver: enumerates published catalogues, signs download URLs,
- *      collects rigged animation clips, and delivers to browser Downloads or
- *      the optional local bridge.
+ *      OBJ, USDZ, STL, PLY) from open 3D web pages (TripoSR, Tripo3D, Rodin,
+ *      Luma, Hugging Face Spaces, Poly Pizza, etc.). Paywalled preview hosts
+ *      (Meshy, Sketchfab) are explicitly excluded from preview scraping so
+ *      login/subscription gates can never be bypassed.
+ *   2. Library Archiver (Meshy — Paid / Authorized Accounts):
+ *        - Official Meshy OpenAPI mode: bulk-exports the user's own succeeded
+ *          tasks using their own Meshy API key.
+ *        - Paid Account Session mode: bulk-downloads models the signed-in paid
+ *          user is authorized to download (own models, followed/subscribed
+ *          creators, or explicit links). Every model is authorized server-side
+ *          via Meshy's signed asset-url endpoint first; HTTP 403 stops the run
+ *          and is never bypassed.
  */
 
 import {
   API,
   getMe,
-  listAnimationClips,
+  listAuthorizedAnimationClips,
   listFollowing,
+  listOpenApiTasks,
   listShowcases,
   listSubscribed,
   resolveUserId,
   signAssetUrl,
-  sleep
+  sleep,
+  verifyOpenApiKey
 } from './lib/api.js';
+import { isPaywalledPreviewHost } from './lib/scanner.js';
 import * as tokenStore from './lib/token.js';
 import { createSink } from './lib/sink.js';
 
 const DEFAULTS = {
-  // 'browser' needs no install and works on any Chrome device.
-  // 'bridge' unlocks arbitrary destinations (external drives, NAS) via a local server.
   destination: 'browser',
   downloadFolder: '3DAssetDownloader',
   bridgeUrl: 'http://localhost:19950',
+  authMode: 'session',
+  meshyApiKey: '',
   formats: ['glb'],
   includeAnimations: true,
   includeStaticForAnimated: false,
@@ -41,14 +51,15 @@ const DEFAULTS = {
 const ALARM_KEEP_TOKEN_FRESH = 'asset-downloader-token-refresh';
 const ALARM_POLL_COMMAND = 'asset-downloader-command-poll';
 
-let job = null;      // active run, if any
-let aborter = null;  // AbortController for the active run
+let job = null;
+let aborter = null;
 
 // ---------------------------------------------------------------- run state
 
 function blankState() {
   return {
     phase: 'idle',
+    authMode: 'session',
     sources: [],
     currentSource: null,
     sourceIndex: 0,
@@ -58,6 +69,7 @@ function blankState() {
     resolved: 0,
     failed: 0,
     clips: 0,
+    delivered: 0,
     error: '',
     startedAt: 0,
     finishedAt: 0
@@ -65,7 +77,6 @@ function blankState() {
 }
 
 let state = blankState();
-
 let lastMirror = 0;
 
 function patch(changes) {
@@ -73,8 +84,6 @@ function patch(changes) {
   chrome.storage.local.set({ runState: state }).catch(() => {});
   chrome.runtime.sendMessage({ type: 'STATE', state }).catch(() => {});
 
-  // Mirror to the bridge so scripted runs are observable. Throttled, except for
-  // terminal states which should surface immediately.
   const terminal = ['done', 'error', 'stopped'].includes(state.phase);
   const now = Date.now();
   if (terminal || now - lastMirror > 3000) {
@@ -113,7 +122,6 @@ export async function checkBridge(bridgeUrl) {
 
 // ------------------------------------------------------------- source build
 
-
 const SHARE_LINK = /meshy\.ai\/s\/([A-Za-z0-9]+)/i;
 const MODEL_LINK = /meshy\.ai\/3d-models\/[^\s"']*?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
 const BARE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -129,10 +137,6 @@ function normalizeCreatorInput(value) {
   }
 }
 
-/**
- * Turn share links, model URLs or bare task ids into archivable models.
- * A /s/ link is a redirect, so the task id only appears once it is followed.
- */
 async function resolveShareLinks(entries, signal) {
   const models = [];
   const seen = new Set();
@@ -149,7 +153,6 @@ async function resolveShareLinks(entries, signal) {
       taskId = entry;
     } else if (SHARE_LINK.test(entry)) {
       try {
-        // Following the redirect exposes the canonical /3d-models/ URL.
         const resp = await fetch(entry, { redirect: 'follow', signal });
         const found = (resp.url || '').match(MODEL_LINK);
         if (found) taskId = found[1];
@@ -160,12 +163,11 @@ async function resolveShareLinks(entries, signal) {
     if (!taskId || seen.has(taskId)) continue;
     seen.add(taskId);
 
-    // Metadata is public; a miss just means a plainer name in the manifest.
     let name = `model_${taskId.slice(0, 8)}`;
     let license = 'unknown';
     let mode = '';
     try {
-      const resp = await fetch(`${API}/web/public/v2/tasks/${taskId}`, { signal });
+      const resp = await fetch(`${API}/web/public/v2/tasks/${encodeURIComponent(taskId)}`, { signal });
       if (resp.ok) {
         const body = await resp.json();
         const result = body.result ?? body;
@@ -174,14 +176,13 @@ async function resolveShareLinks(entries, signal) {
         mode = result.mode || '';
       }
     } catch {
-      /* keep the fallback metadata */
+      /* keep fallback metadata */
     }
     models.push({ showcaseId: taskId, taskId, name, license, mode, animationId: '' });
   }
   return models;
 }
 
-/** Expand the user's chosen scopes into a concrete list of creators. */
 async function buildSources(options, token, signal) {
   const sources = new Map();
   const add = (user, origin) => {
@@ -193,13 +194,12 @@ async function buildSources(options, token, signal) {
   const unresolved = [];
   for (const rawInput of options.usernames ?? []) {
     const username = normalizeCreatorInput(rawInput);
-    // Links and bare ids identify one model, not a creator, and are archived
-    // separately -- enumerating a profile for them would find nothing.
     if (SHARE_LINK.test(rawInput) || MODEL_LINK.test(rawInput) || BARE_UUID.test(rawInput)) continue;
     try {
       add(await resolveUserId(username, token), 'manual');
-    } catch {
-      unresolved.push(rawInput); // one bad handle shouldn't sink the run
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) throw err;
+      unresolved.push(rawInput);
     }
   }
   if (unresolved.length) patch({ error: `Skipped unknown creators: ${unresolved.join(', ')}` });
@@ -211,7 +211,6 @@ async function buildSources(options, token, signal) {
       for (const user of await listFollowing(me.id, token, signal)) add(user, 'following');
     }
     if (options.includeSubscribed) {
-      // Subscriptions are a secondary source; never let them sink a whole run.
       try {
         for (const user of await listSubscribed(me.id, token, signal)) add(user, 'subscribed');
       } catch {
@@ -221,46 +220,67 @@ async function buildSources(options, token, signal) {
   }
 
   const all = [...sources.values()];
-  // `maxCreators` supports staged archives and low-risk trial runs.
   const cap = Number(options.maxCreators);
   return Number.isFinite(cap) && cap > 0 ? all.slice(0, cap) : all;
 }
 
 // ----------------------------------------------------------------- resolve
 
-/** Resolve one model into zero or more downloadable records. */
+/**
+ * Resolve one model into downloadable records.
+ *
+ * Authorization invariant: Meshy's server MUST authorize this model via
+ * signAssetUrl() first. If Meshy returns HTTP 403 (subscription/plan
+ * restriction), the error propagates immediately and ZERO files or animation
+ * clips are downloaded.
+ */
 async function resolveModel(model, config, signal) {
-  const records = [];
-  let clips = [];
+  const token = tokenStore.getToken();
+  const signedByFormat = new Map();
+  let authorized = false;
 
-  // Resolve clips before the static mesh so the preferred mode can avoid
-  // downloading a duplicate static GLB when a rigged clip is available.
+  // Always authorize through Meshy's signed download endpoint first.
+  const probeFormats = config.formats.length > 0 ? config.formats : ['glb'];
+  for (const format of probeFormats) {
+    try {
+      const url = await signAssetUrl(model.taskId, format, token, { signal });
+      signedByFormat.set(format, url);
+      authorized = true;
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) throw err;
+      // 400/404 means "this model has no such format" — normal, not a failure.
+    }
+  }
+
+  // Never fetch animation clips unless Meshy's server authorized this model.
+  if (!authorized) return [];
+
+  let clips = [];
   if (config.includeAnimations && model.mode?.toLowerCase() === 'animate') {
     try {
-      clips = await listAnimationClips(model.taskId, { signal });
+      clips = await listAuthorizedAnimationClips(model.taskId, token, { signal });
     } catch {
       clips = [];
     }
   }
 
+  const records = [];
+  const hasAnimationClip = clips.some((clip) => clip.kind === 'animation');
+
   for (const format of config.formats) {
-    if (format === 'glb' && clips.some((clip) => clip.kind === 'animation') && !config.includeStaticForAnimated) continue;
-    try {
-      const url = await signAssetUrl(model.taskId, format, tokenStore.getToken(), { signal });
-      records.push({
-        id: model.taskId,
-        name: model.name,
-        format,
-        kind: 'model',
-        url,
-        license: model.license,
-        author: config.author,
-        authorUid: config.authorUid
-      });
-    } catch (err) {
-      if (err.status === 401 || err.status === 403) throw err; // handled upstream
-      // 400/404 here means "this model has no such format" — normal, not a failure.
-    }
+    const url = signedByFormat.get(format);
+    if (!url) continue;
+    if (format === 'glb' && hasAnimationClip && !config.includeStaticForAnimated) continue;
+    records.push({
+      id: model.taskId,
+      name: model.name,
+      format,
+      kind: 'model',
+      url,
+      license: model.license,
+      author: config.author,
+      authorUid: config.authorUid
+    });
   }
 
   for (const clip of clips) {
@@ -279,7 +299,37 @@ async function resolveModel(model, config, signal) {
   return records;
 }
 
-/** Bounded-concurrency worker pool over the model list. */
+async function deliverBatched(records, ctx, batchSize) {
+  let delivered = 0;
+  for (let i = 0; i < records.length && !ctx.signal?.aborted; i += batchSize) {
+    const batch = records.slice(i, i + batchSize);
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        const outcome = await ctx.sink.deliver(batch, {
+          author: ctx.author,
+          authorUid: ctx.authorUid,
+          bridgeUrl: ctx.bridgeUrl,
+          rootFolder: ctx.downloadFolder,
+          signal: ctx.signal
+        });
+        if (outcome) {
+          delivered += outcome.delivered ?? 0;
+          patch({ delivered });
+        }
+        break;
+      } catch (err) {
+        if (ctx.signal?.aborted) return delivered;
+        if (attempt === 3) {
+          patch({ error: `Delivery failing: ${err.message}` });
+          throw err;
+        }
+        await sleep(2000 * (attempt + 1));
+      }
+    }
+  }
+  return delivered;
+}
+
 async function resolveAll(models, config, signal) {
   let cursor = 0;
   let buffer = [];
@@ -287,12 +337,8 @@ async function resolveAll(models, config, signal) {
   let failed = 0;
   let clips = 0;
   let delivered = 0;
+  let forbiddenError = null;
 
-  /**
-   * Hand a batch to the sink. A transient delivery failure (bridge restarting,
-   * a blip) must not discard hours of resolved work, so retry with backoff and
-   * put the batch back if it still will not go through.
-   */
   const flush = async () => {
     if (buffer.length === 0) return;
     const batch = buffer;
@@ -315,7 +361,7 @@ async function resolveAll(models, config, signal) {
       } catch (err) {
         if (signal.aborted) return;
         if (attempt === 3) {
-          buffer.unshift(...batch); // retry with the next flush rather than lose it
+          buffer.unshift(...batch);
           patch({ error: `Delivery failing: ${err.message}` });
           return;
         }
@@ -325,27 +371,35 @@ async function resolveAll(models, config, signal) {
   };
 
   const worker = async () => {
-    while (!signal.aborted) {
+    while (!signal.aborted && !forbiddenError) {
       const index = cursor++;
       if (index >= models.length) break;
 
       let records = null;
-      for (let attempt = 0; attempt < 30 && !signal.aborted; attempt++) {
+      for (let attempt = 0; attempt < 6 && !signal.aborted; attempt++) {
         try {
           records = await resolveModel(models[index], config, signal);
           break;
         } catch (err) {
           if (err.name === 'AbortError') return;
-          if (err.status === 401 || err.status === 403) {
-            // Token rotated mid-flight. Wait for the next one and retry.
+          if (err.status === 403) {
+            // Respect Meshy's subscription/plan restriction immediately.
+            forbiddenError = new Error(
+              'Meshy denied download access (HTTP 403). An active paid Meshy subscription is required to bulk-download assets.'
+            );
+            return;
+          }
+          if (err.status === 401) {
             patch({ phase: 'waiting-for-token' });
-            await tokenStore.waitForToken(120_000);
+            await tokenStore.waitForToken(90_000);
             if (state.phase === 'waiting-for-token') patch({ phase: 'resolving' });
             continue;
           }
           break;
         }
       }
+
+      if (forbiddenError) return;
 
       if (records?.length) {
         resolved++;
@@ -363,6 +417,7 @@ async function resolveAll(models, config, signal) {
   await Promise.all(
     Array.from({ length: config.resolveConcurrency }, () => worker())
   );
+  if (forbiddenError) throw forbiddenError;
   await flush();
   return { resolved, failed, clips, delivered };
 }
@@ -373,15 +428,16 @@ async function run(options) {
   aborter = new AbortController();
   const { signal } = aborter;
   const config = await settings();
+  const authMode = options.authMode ?? config.authMode ?? 'session';
+  const formats = (options.formats?.length ? options.formats : config.formats) ?? ['glb'];
 
   try {
-    patch({ ...blankState(), phase: 'authenticating', startedAt: Date.now() });
+    patch({ ...blankState(), authMode, phase: 'authenticating', startedAt: Date.now() });
 
     const destination = options.destination ?? config.destination;
     const sink = createSink(destination);
     patch({ destination: sink.mode });
 
-    // Only the bridge destination depends on a server being up.
     if (sink.needsBridge) {
       const health = await checkBridge(config.bridgeUrl);
       if (!health.online) {
@@ -391,8 +447,91 @@ async function run(options) {
       }
     }
 
+    // ---- Mode 1: Official Meshy OpenAPI (API Key) ----
+    if (authMode === 'apikey') {
+      const apiKey = String(options.meshyApiKey ?? config.meshyApiKey ?? '').trim();
+      if (!apiKey) {
+        throw new Error('Enter your Meshy API key (from meshy.ai/settings/api) to export your models.');
+      }
+
+      patch({
+        sources: ['my-meshy-api'],
+        sourceIndex: 1,
+        sourceTotal: 1,
+        currentSource: 'my-meshy-api',
+        phase: 'enumerating',
+        enumerated: 0
+      });
+
+      const tasks = await listOpenApiTasks(apiKey, {
+        signal,
+        onProgress: (n) => patch({ enumerated: n })
+      });
+
+      const records = [];
+      let resolved = 0;
+      let failed = 0;
+
+      for (const task of tasks) {
+        let matched = 0;
+        for (const format of formats) {
+          const url = task.modelUrls[format];
+          if (!url) continue;
+          records.push({
+            id: task.taskId,
+            name: task.name,
+            format,
+            kind: 'model',
+            url,
+            license: 'own-account',
+            author: 'my-meshy-library',
+            authorUid: 'meshy-api'
+          });
+          matched++;
+        }
+        if (matched > 0) resolved++;
+        else failed++;
+      }
+
+      patch({ phase: 'resolving', models: tasks.length, resolved, failed });
+
+      const delivered = await deliverBatched(
+        records,
+        {
+          sink,
+          author: 'my-meshy-library',
+          authorUid: 'meshy-api',
+          bridgeUrl: config.bridgeUrl,
+          downloadFolder: options.downloadFolder ?? config.downloadFolder,
+          signal
+        },
+        config.batchSize
+      );
+
+      if (sink.needsBridge) {
+        await bridge('/api/start-download', {
+          method: 'POST',
+          body: { author: 'my-meshy-library', workers: config.bridgeWorkers },
+          bridgeUrl: config.bridgeUrl
+        }).catch(() => {});
+      }
+
+      patch({
+        phase: signal.aborted ? 'stopped' : 'done',
+        models: tasks.length,
+        resolved,
+        failed,
+        delivered,
+        finishedAt: Date.now()
+      });
+      return;
+    }
+
+    // ---- Mode 2: Paid Account Session (Library Archiver) ----
     const token = await tokenStore.waitForToken(90_000);
-    if (!token) throw new Error('No studio session found. Sign in to a supported 3D studio tab and retry.');
+    if (!token) {
+      throw new Error('No Meshy session found. Sign in to your paid Meshy account in a browser tab and retry.');
+    }
 
     patch({ phase: 'listing-creators' });
     const sources = await buildSources(options, token, signal);
@@ -432,7 +571,7 @@ async function run(options) {
 
       const models = source.models
         ? source.models
-        : await listShowcases(source.id, {
+        : await listShowcases(source.id, token, {
             signal,
             onProgress: (n) => patch({ enumerated: n })
           });
@@ -446,8 +585,10 @@ async function run(options) {
           ...config,
           sink,
           downloadFolder: options.downloadFolder ?? config.downloadFolder,
-          formats: options.formats ?? config.formats,
+          formats,
           includeAnimations: options.includeAnimations ?? config.includeAnimations,
+          includeStaticForAnimated:
+            options.includeStaticForAnimated ?? config.includeStaticForAnimated,
           author: source.username,
           authorUid: source.id
         },
@@ -461,8 +602,6 @@ async function run(options) {
         clips: totals.clips + result.clips
       };
 
-      // Browser downloads have already landed by this point; the bridge fetches
-      // asynchronously, so it needs an explicit nudge per creator.
       if (sink.needsBridge) {
         await bridge('/api/start-download', {
           method: 'POST',
@@ -499,13 +638,12 @@ function installAlarms() {
 chrome.runtime.onInstalled.addListener(installAlarms);
 chrome.runtime.onStartup.addListener(installAlarms);
 
-/** Pick up a run queued on the bridge (scheduled or scripted archives). */
 async function pollCommand() {
   let reply;
   try {
     reply = await bridge('/api/command');
   } catch {
-    return; // bridge not running; nothing to do
+    return;
   }
   const command = reply?.command;
   if (!command) return;
@@ -518,13 +656,10 @@ async function pollCommand() {
   }
 }
 
-// Relay freshly captured tokens only to the user's own local bridge when running.
 function pushTokenToBridge(token) {
   bridge('/api/token', { method: 'POST', body: { token } }).catch(() => {});
 }
 
-// Alarms can only fire every ~30-60s, and a dormant worker makes that the floor.
-// Whenever a token is seen, opportunistically check for queued work.
 let lastOpportunisticPoll = 0;
 tokenStore.onChange(() => {
   const token = tokenStore.getToken();
@@ -536,7 +671,6 @@ tokenStore.onChange(() => {
   pollCommand().catch(() => {});
 });
 
-// A cold start should never sit idle on queued work.
 pollCommand().catch(() => {});
 
 chrome.alarms.onAlarm.addListener((alarm) => {
@@ -545,8 +679,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     return;
   }
   if (alarm.name !== ALARM_KEEP_TOKEN_FRESH) return;
-  // Only churn a tab while a run actually needs credentials.
-  if (job !== null && tokenStore.isStale()) {
+  if (job !== null && state.authMode === 'session' && tokenStore.isStale()) {
     tokenStore.primeToken({ allowOpen: true }).catch(() => {});
   }
 });
@@ -555,7 +688,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   (async () => {
     switch (message?.type) {
       case 'TOKEN_HINT':
-        // Content-script fallback for environments where webRequest is unavailable.
         tokenStore.setToken(message.token);
         return sendResponse({ ok: true });
 
@@ -569,19 +701,42 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       case 'CHECK_BRIDGE':
         return sendResponse(await checkBridge(message.bridgeUrl));
 
+      case 'VERIFY_API_KEY':
+        try {
+          await verifyOpenApiKey(message.apiKey);
+          return sendResponse({ ok: true });
+        } catch (err) {
+          return sendResponse({ ok: false, error: err.message });
+        }
+
       case 'PRIME_TOKEN':
         await tokenStore.primeToken({ allowOpen: true }).catch(() => {});
         return sendResponse({ ok: true, token: tokenStore.status() });
 
       case 'DOWNLOAD_PAGE_ASSETS': {
         try {
-          const assets = Array.isArray(message.assets) ? message.assets : [];
-          if (assets.length === 0) {
-            return sendResponse({ ok: false, error: 'No assets selected.' });
+          const host = String(message.host || 'web').replace(/^www\./, '');
+          if (isPaywalledPreviewHost(host)) {
+            return sendResponse({
+              ok: false,
+              error: 'Page Scanner is disabled on this site to respect download permissions. Use Library Archiver with your paid Meshy account or API key.'
+            });
           }
+
+          const assets = (Array.isArray(message.assets) ? message.assets : []).filter((asset) => {
+            try {
+              const urlHost = new URL(asset.url).hostname;
+              return !isPaywalledPreviewHost(urlHost);
+            } catch {
+              return false;
+            }
+          });
+          if (assets.length === 0) {
+            return sendResponse({ ok: false, error: 'No eligible assets selected.' });
+          }
+
           const config = await settings();
           const sink = createSink(config.destination);
-          const host = String(message.host || 'web').replace(/^www\./, '');
           const records = assets.map((asset, idx) => ({
             id: asset.id || `asset_${idx + 1}`,
             name: asset.name || `model_${idx + 1}`,
@@ -614,7 +769,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       case 'LIST_CREATORS': {
         try {
           const token = await tokenStore.waitForToken(60_000);
-          if (!token) throw new Error('No studio session found.');
+          if (!token) throw new Error('No Meshy session found.');
           const me = await getMe(token);
           const [following, subscribed] = await Promise.all([
             listFollowing(me.id, token),
@@ -640,5 +795,5 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         return sendResponse({ ok: false, error: 'Unknown message' });
     }
   })();
-  return true; // async response
+  return true;
 });

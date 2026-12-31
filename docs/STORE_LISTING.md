@@ -10,7 +10,7 @@ Copy for the Chrome Web Store Developer Dashboard (new non-infringing package).
 
 ## Short description (132 char max)
 
-Bulk-download 3D models (GLB, FBX, OBJ, USDZ, STL) from TripoSR, Tripo3D, Meshy, and other 3D web platforms to local storage.
+Bulk-download authorized 3D models (GLB, FBX, OBJ, USDZ, STL) for paid Meshy accounts, Meshy API, and open 3D web platforms.
 
 ## Category
 
@@ -22,21 +22,28 @@ Downloading 3D models from web-based AI generators and model galleries one file
 at a time through repeated save dialogs slows down every 3D workflow.
 
 3D Asset Downloader is an independent, local-first Chrome extension that helps
-you detect, organize, and bulk-download 3D assets directly to your computer. It
-works across TripoSR, Meshy, and other web-based 3D model platforms.
+authorized users organize and bulk-download 3D assets directly to their computer.
+It does NOT bypass paywalls, login gates, or subscription restrictions.
 
 TWO WAYS TO DOWNLOAD
 
-1. Universal Page Scanner
+1. Open 3D Page Scanner
 • Scans the active tab on demand to find downloadable 3D model files (such as
-  GLB, FBX, and OBJ) on any compatible 3D web page.
-• Lets you select specific models or download everything on the page in a single
-  batch.
+  GLB, FBX, and OBJ) on open 3D web pages (TripoSR, Hugging Face Spaces,
+  modelviewer.dev, Poly Pizza, and self-hosted WebGL pages).
+• Paywalled preview players (such as Meshy and Sketchfab) are explicitly
+  excluded from preview scraping to respect platform download permissions.
 
-2. Library Archiver
-• Archives creator libraries, accounts you follow, and your own published models
-  on supported 3D studios.
-• Downloads rigged animation clips as separate GLB files alongside static meshes.
+2. Meshy Library Archiver (For Paid Meshy Subscribers & API Users)
+• Paid Meshy subscribers are entitled to download community showcase models and
+  their own assets, but Meshy's web UI only allows downloading one file at a
+  time. Library Archiver batches those authorized downloads cleanly.
+• Supports both Official Meshy OpenAPI (using your own Meshy API key to export
+  your own tasks) and Paid Meshy Session mode (for your own models, followed/
+  subscribed creators, and links your paid account is authorized to download).
+• Server-side authorization is always enforced: if Meshy's server returns
+  HTTP 403 (free/unpaid account or restricted asset), the extension immediately
+  stops and never bypasses the restriction.
 • Resumes cleanly on repeat runs by skipping files already downloaded.
 
 LOCAL-FIRST AND PRIVATE

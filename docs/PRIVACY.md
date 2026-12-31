@@ -1,6 +1,6 @@
 # Privacy Policy — 3D Asset Downloader
 
-_Last updated: 2 December 2026_
+_Last updated: 31 December 2026_
 
 3D Asset Downloader is a local-only browser extension. It has no backend server,
 no analytics, no telemetry, and no user account system. The developer cannot see
@@ -8,22 +8,24 @@ anything you scan, configure, or download.
 
 ## What the extension accesses
 
-**Active tab 3D asset URLs (Page Scanner mode).** When you click **Scan active
-tab**, the extension uses Chrome's `activeTab` and `scripting` permissions to
-inspect the currently open tab for direct 3D model URLs (`.glb`, `.gltf`,
-`.fbx`, `.obj`, `.usdz`, `.stl`, `.ply`). Nothing is sent off your device; the
-URLs are shown only in the popup so you can choose which files to download.
+**Active tab 3D asset URLs (Open 3D Page Scanner mode).** When you click **Scan
+active tab**, the extension uses Chrome's `activeTab` and `scripting`
+permissions to inspect the currently open tab for direct 3D model URLs (`.glb`,
+`.gltf`, `.fbx`, `.obj`, `.usdz`, `.stl`, `.ply`). Paywalled preview hosts (such
+as `meshy.ai` and `sketchfab.com`) are explicitly excluded from preview scraping.
+Nothing is sent off your device; URLs are shown only in the popup so you can
+choose which files to download.
 
-**Your studio session token (Library Archiver mode).** When using the bulk
-Library Archiver connector on a supported studio site, the extension reads the
-`Authorization` header from requests the web app already sends to its own API so
-you do not have to copy credentials manually.
-
-- Held in the service worker's memory only.
-- Never written to disk, never placed in extension storage, never synced.
-- Discarded when the browser closes or the extension reloads.
-- Never transmitted to the developer or any third party (only optionally relayed
-  to your own local bridge on `127.0.0.1` if you run one).
+**Your Meshy API key or studio session (Library Archiver mode).**
+- **Official Meshy API Key mode:** Your optional Meshy API key (`msy_...`) is
+  stored locally in `chrome.storage.local` on your device and sent only to
+  `https://api.meshy.ai/openapi/...` to list and export your own succeeded tasks.
+- **Paid Meshy Session mode:** The extension reads the `Authorization` header
+  from requests the Meshy web app already sends to `api.meshy.ai` so paid users
+  do not have to copy tokens manually. It is held in service-worker memory only,
+  never written to disk, never synced, and discarded when the browser closes.
+  Meshy's server-side authorization is always enforced (HTTP 403 stops the run
+  immediately).
 
 **Your settings.** Your chosen destination (browser downloads or local bridge),
 folder name, formats, and concurrency values are stored locally in
