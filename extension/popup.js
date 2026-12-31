@@ -146,8 +146,15 @@ function renderScannedAssets(result) {
     return;
   }
 
-  $('scanStatus').textContent =
-    `Found ${scannedAssets.length} 3D asset${scannedAssets.length === 1 ? '' : 's'} on ${platform}.`;
+  const realCount = scannedAssets.filter((a) => !a.isLikelyUiAsset).length;
+  if (realCount === 0) {
+    $('scanStatus').textContent =
+      `Only site UI/logo 3D file${scannedAssets.length === 1 ? '' : 's'} detected on ${platform} (unchecked below). Open or click a 3D model on the page to load it, then click Scan again.`;
+  } else {
+    $('scanStatus').textContent =
+      `Found ${realCount} 3D model${realCount === 1 ? '' : 's'} on ${platform}` +
+      (scannedAssets.length > realCount ? ` (+${scannedAssets.length - realCount} site UI/logo skipped).` : '.');
+  }
   list.hidden = false;
   list.innerHTML = '';
 
@@ -158,13 +165,13 @@ function renderScannedAssets(result) {
     const label = document.createElement('label');
     const cb = document.createElement('input');
     cb.type = 'checkbox';
-    cb.checked = true;
+    cb.checked = !asset.isLikelyUiAsset;
     cb.dataset.index = String(idx);
     cb.addEventListener('change', syncDownloadSelectedState);
 
     const name = document.createElement('span');
     name.className = 'asset-name';
-    name.textContent = asset.name;
+    name.textContent = asset.isLikelyUiAsset ? `${asset.name} (site UI/logo)` : asset.name;
     name.title = asset.url;
 
     const badge = document.createElement('span');
@@ -205,11 +212,36 @@ async function runPageScan() {
       return;
     }
 
-    const [{ result }] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
+    const frameResults = await chrome.scripting.executeScript({
+      target: { tabId: tab.id, allFrames: true },
       func: scanPageFor3DAssets
     });
-    renderScannedAssets(result);
+
+    const topResult = frameResults.find((r) => r?.result)?.result;
+    const blockedFrame = frameResults.find((r) => r?.result?.blocked)?.result;
+    if (blockedFrame) {
+      renderScannedAssets(blockedFrame);
+      return;
+    }
+
+    const deduped = new Map();
+    for (const frame of frameResults) {
+      for (const asset of frame?.result?.assets ?? []) {
+        const key = String(asset.url || '').split('#')[0];
+        if (key && !deduped.has(key)) deduped.set(key, asset);
+      }
+    }
+    const mergedAssets = [...deduped.values()].sort(
+      (a, b) => Number(Boolean(a.isLikelyUiAsset)) - Number(Boolean(b.isLikelyUiAsset))
+    );
+
+    renderScannedAssets({
+      host: topResult?.host || new URL(tab.url).hostname,
+      title: topResult?.title || tab.title || '',
+      url: topResult?.url || tab.url,
+      blocked: false,
+      assets: mergedAssets
+    });
   } catch (err) {
     $('scanStatus').textContent = `Could not scan this page: ${err.message}`;
   }
